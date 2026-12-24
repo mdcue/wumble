@@ -1,0 +1,10 @@
+﻿{
+  "required_top_level": ["messages"],
+  "valid_roles": ["system", "user", "assistant", "tool"],
+  "rules": [
+    "Must start with system or user",
+    "Must end with assistant",
+    "Must contain at least one assistant turn",
+    "If metadata.verified is present, it must be true"
+  ]
+}
