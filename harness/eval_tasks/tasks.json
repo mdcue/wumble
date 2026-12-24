@@ -1,5 +1,22 @@
-﻿[
-  {"id": "task_01_plan", "type": "planning", "prompt": "List exact files and steps to add --verbose logging to a Python CLI without changing exit codes."},
-  {"id": "task_02_bugfix", "type": "bugfix", "prompt": "Fix the off-by-one bug in calc.py so pytest passes."},
-  {"id": "task_03_loop", "type": "multi_step", "prompt": "Read utils.py, patch clamp(), run pytest, and fix any failure."}
+[
+    {
+        "id":  "task_01_plan",
+        "type":  "planning",
+        "prompt":  "List exact files and steps to add --verbose logging to a Python CLI without changing exit codes."
+    },
+    {
+        "id":  "task_02_bugfix",
+        "type":  "bugfix",
+        "prompt":  "Fix the off-by-one bug in calc.py so pytest passes."
+    },
+    {
+        "id":  "task_03_loop",
+        "type":  "multi_step",
+        "prompt":  "Read utils.py, patch clamp(), run pytest, and fix any failure."
+    },
+    {
+        "id":  "task_04_edge_cases",
+        "type":  "bugfix",
+        "prompt":  "Fix normalize_score() in scoring.py so None returns 0 and below-min clamps to min_val."
+    }
 ]

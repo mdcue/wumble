@@ -94,6 +94,7 @@ def run_task(task_dir: Path, prompt: str, model: str, max_turns: int, timeout: i
     passed = False
     turns_used = 0
     seen_missing_reads: set[str] = set()
+    seen_failed_edits: set[tuple[str, str]] = set()
 
     with tempfile.TemporaryDirectory(prefix=f"wumble_{task_dir.name}_") as tmp:
         work_dir = Path(tmp) / task_dir.name
@@ -163,7 +164,12 @@ def run_task(task_dir: Path, prompt: str, model: str, max_turns: int, timeout: i
                 else:
                     text = target.read_text(encoding="utf-8")
                     if old not in text:
-                        tool_out = "ERROR: old snippet not found"
+                        key = (rel_path, old)
+                        if key in seen_failed_edits:
+                            tool_out = f"ERROR: old snippet not found again in {rel_path}. Read the file first and copy exact lines."
+                        else:
+                            seen_failed_edits.add(key)
+                            tool_out = f"ERROR: old snippet not found in {rel_path}. Current content:\n{text}"
                     else:
                         target.write_text(text.replace(old, new, 1), encoding="utf-8")
                         tool_out = "Updated file (1 replacement)."
@@ -198,6 +204,27 @@ def run_task(task_dir: Path, prompt: str, model: str, max_turns: int, timeout: i
     }
 
 
+
+def run_planning_task(task_dir: Path, prompt: str, model: str, timeout: int) -> dict:
+    messages = [
+        {"role": "system", "content": "You are Wumble. Give a concise, concrete engineering plan with exact files and steps."},
+        {"role": "user", "content": prompt},
+    ]
+    content, eval_count, eval_duration = chat(messages, model=model, timeout=timeout)
+    tok_per_sec = (eval_count / (eval_duration / 1e9)) if eval_duration > 0 else 0.0
+    lower = content.lower()
+    has_steps = any(k in lower for k in ("step", "1.", "- ", "cli", "argparse", "logging"))
+    passed = len(content.strip()) >= 40 and has_steps
+    return {
+        "task": task_dir.name,
+        "passed": passed,
+        "turns": 1,
+        "total_calls": 1,
+        "invalid_calls": 0,
+        "tok_per_sec": tok_per_sec,
+    }
+
+
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Run sandboxed offline Wumble eval tasks.")
     parser.add_argument("--model", default="wumble-4k:latest", help="Ollama model tag")
@@ -208,6 +235,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--tasks-root", type=Path, default=DEFAULT_TASKS_ROOT)
     parser.add_argument("--tasks", nargs="*", help="Specific task folder names to run")
     parser.add_argument("--include-planning", action="store_true", help="Include planning tasks in pytest eval")
+    parser.add_argument("--planning-only", action="store_true", help="Evaluate only planning tasks")
     parser.add_argument("--results-csv", type=Path, default=DEFAULT_CSV_PATH)
     parser.add_argument("--log-jsonl", type=Path, help="Optional per-task JSONL output path")
     parser.add_argument("--no-csv", action="store_true", help="Skip appending to results.csv")
@@ -235,11 +263,19 @@ def main() -> None:
         if not task_dir.exists():
             raise SystemExit(f"Missing task directory: {task_dir}")
         meta = manifest.get(task_dir.name, {})
+        prompt = meta.get("prompt") or f"Fix the bug in {task_dir.name} so pytest passes."
+        if args.planning_only:
+            if meta.get("type") != "planning":
+                skipped.append(task_dir.name)
+                continue
+            res = run_planning_task(task_dir, prompt=prompt, model=args.model, timeout=args.timeout)
+            results.append(res)
+            logging.info("Plan %s -> passed=%s tok/s=%.1f", res["task"], res["passed"], res["tok_per_sec"])
+            continue
         if meta.get("type") == "planning" and not args.include_planning:
             skipped.append(task_dir.name)
             logging.info("Skipping %s (type=planning; pass --include-planning to run)", task_dir.name)
             continue
-        prompt = meta.get("prompt") or f"Fix the bug in {task_dir.name} so pytest passes."
         res = run_task(task_dir, prompt=prompt, model=args.model, max_turns=args.max_turns, timeout=args.timeout)
         results.append(res)
         logging.info(
@@ -282,7 +318,7 @@ def main() -> None:
             writer = csv.writer(f)
             writer.writerow([
                 date.today().isoformat(),
-                "multi_task_shim",
+                ("planning_eval" if args.planning_only else "multi_task_shim"),
                 args.model,
                 args.quant,
                 args.ctx,
