@@ -124,7 +124,10 @@ def run_task(task_dir: Path, model: str, max_turns: int, timeout: int) -> dict:
             logging.info("[%s] Turn %d: %s %s", task_dir.name, turn, name, args)
 
             if name == "list_files":
-                tool_out = "\n".join(list_workspace_files(work_dir)) or "(empty)"
+                files = list_workspace_files(work_dir)
+                tool_out = "\n".join(files) if files else "(empty)"
+                if messages and messages[-1].get("role") == "assistant" and '"list_files"' in messages[-1].get("content", ""):
+                    tool_out += "\nHINT: Files are already listed above. Call read_file on one of them next."
             elif name == "read_file":
                 rel_path = str(args.get("path", ""))
                 target = work_dir / rel_path
@@ -186,7 +189,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--model", default="wumble-4k:latest", help="Ollama model tag")
     parser.add_argument("--quant", default="Q4_K_M", help="Quantization label for results.csv")
     parser.add_argument("--ctx", type=int, default=16384, help="Context window label for results.csv")
-    parser.add_argument("--max-turns", type=int, default=6, help="Max turns per task")
+    parser.add_argument("--max-turns", type=int, default=8, help="Max turns per task")
     parser.add_argument("--timeout", type=int, default=120, help="HTTP timeout per turn (seconds)")
     parser.add_argument("--tasks-root", type=Path, default=DEFAULT_TASKS_ROOT)
     parser.add_argument("--tasks", nargs="*", help="Specific task folder names to run")
@@ -267,3 +270,4 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+

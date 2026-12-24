@@ -6,3 +6,7 @@
 {"date": "2026-12-25", "model": "wumble-4k:latest", "task": "task_02_bugfix", "passed": false, "turns": 6, "total_calls": 6, "invalid_calls": 0, "tok_per_sec": 115.23884661225996}
 {"date": "2026-12-25", "model": "wumble-4k:latest", "task": "task_03_bounds", "passed": true, "turns": 6, "total_calls": 6, "invalid_calls": 0, "tok_per_sec": 116.65833012389754}
 {"date": "2026-12-25", "model": "wumble-4k:latest", "task": "task_03_loop", "passed": false, "turns": 6, "total_calls": 6, "invalid_calls": 0, "tok_per_sec": 119.92128802731298}
+{"date": "2026-12-25", "model": "wumble-4k:latest", "task": "task_01_plan", "passed": false, "turns": 8, "total_calls": 8, "invalid_calls": 0, "tok_per_sec": 93.27803125457343}
+{"date": "2026-12-25", "model": "wumble-4k:latest", "task": "task_02_bugfix", "passed": true, "turns": 7, "total_calls": 7, "invalid_calls": 0, "tok_per_sec": 114.17363174612467}
+{"date": "2026-12-25", "model": "wumble-4k:latest", "task": "task_03_bounds", "passed": true, "turns": 4, "total_calls": 4, "invalid_calls": 0, "tok_per_sec": 113.31814742114787}
+{"date": "2026-12-25", "model": "wumble-4k:latest", "task": "task_03_loop", "passed": false, "turns": 8, "total_calls": 8, "invalid_calls": 0, "tok_per_sec": 114.42618228879984}
