@@ -1,0 +1,11 @@
+{
+  "input_trace_rows": 84,
+  "sft_kept_rows": 40,
+  "sft_dropped_rows": 44,
+  "sft_drop_reasons": {
+    "not_pytest_verified": 16,
+    "duplicate_sft": 28
+  },
+  "dpo_pair_rows": 16,
+  "sft_approx_tokens": 24985
+}
