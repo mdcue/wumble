@@ -62,6 +62,14 @@ def chat(messages: list[dict], model: str, timeout: int = 120) -> tuple[str, int
     return content, eval_count, eval_duration
 
 
+def _maybe_unescape_literals(snippet: str, file_text: str) -> str:
+    if "\\n" in snippet and "\\n" not in file_text:
+        candidate = snippet.replace("\\r\\n", "\n").replace("\\n", "\n").replace("\\t", "\t")
+        if candidate in file_text:
+            return candidate
+    return snippet
+
+
 def is_within_dir(target: Path, root: Path) -> bool:
     try:
         target.resolve().relative_to(root.resolve())
@@ -200,6 +208,15 @@ def run_task(task_dir: Path, prompt: str, model: str, max_turns: int, timeout: i
                     text = target.read_text(encoding="utf-8")
                     if old == new:
                         tool_out = "ERROR: old and new are identical; no change made."
+                    norm_text = text.replace("\r\n", "\n")
+                    norm_old = old.replace("\r\n", "\n")
+                    norm_new = new.replace("\r\n", "\n")
+                    if norm_old not in norm_text:
+                        unescaped_old = _maybe_unescape_literals(norm_old, norm_text)
+                        unescaped_new = _maybe_unescape_literals(norm_new, norm_text)
+                        if unescaped_old in norm_text and unescaped_old != norm_old:
+                            old, new = unescaped_old, unescaped_new
+                            text = norm_text
                     elif old not in text:
                         key = (rel_path, old)
                         if key in seen_failed_edits:
