@@ -78,13 +78,22 @@ def list_workspace_files(work_dir: Path) -> list[str]:
     return files
 
 
-def run_task(task_dir: Path, model: str, max_turns: int, timeout: int) -> dict:
+def load_task_manifest(tasks_root: Path) -> dict[str, dict]:
+    manifest_path = tasks_root / "tasks.json"
+    if not manifest_path.exists():
+        return {}
+    items = json.loads(manifest_path.read_text(encoding="utf-8-sig"))
+    return {item["id"]: item for item in items if isinstance(item, dict) and "id" in item}
+
+
+def run_task(task_dir: Path, prompt: str, model: str, max_turns: int, timeout: int) -> dict:
     invalid_calls = 0
     total_calls = 0
     total_tokens = 0
     total_ns = 0
     passed = False
     turns_used = 0
+    seen_missing_reads: set[str] = set()
 
     with tempfile.TemporaryDirectory(prefix=f"wumble_{task_dir.name}_") as tmp:
         work_dir = Path(tmp) / task_dir.name
@@ -95,10 +104,7 @@ def run_task(task_dir: Path, model: str, max_turns: int, timeout: int) -> dict:
             {"role": "system", "content": SYSTEM_PROMPT},
             {
                 "role": "user",
-                "content": (
-                    f"Fix the bug in {task_dir.name} so pytest passes. "
-                    f"Files in workspace: {', '.join(available_files)}"
-                ),
+                "content": f"{prompt} Files in workspace: {', '.join(available_files)}",
             },
         ]
 
@@ -126,14 +132,22 @@ def run_task(task_dir: Path, model: str, max_turns: int, timeout: int) -> dict:
             if name == "list_files":
                 files = list_workspace_files(work_dir)
                 tool_out = "\n".join(files) if files else "(empty)"
-                if messages and messages[-1].get("role") == "assistant" and '"list_files"' in messages[-1].get("content", ""):
+                if (
+                    len(messages) >= 2
+                    and messages[-2].get("role") == "assistant"
+                    and '"list_files"' in messages[-2].get("content", "")
+                ):
                     tool_out += "\nHINT: Files are already listed above. Call read_file on one of them next."
             elif name == "read_file":
                 rel_path = str(args.get("path", ""))
                 target = work_dir / rel_path
                 if not rel_path or not is_within_dir(target, work_dir) or not target.exists():
                     files_hint = ", ".join(list_workspace_files(work_dir))
-                    tool_out = f"ERROR: invalid or missing path '{rel_path}'. Available files: {files_hint}"
+                    if rel_path in seen_missing_reads:
+                        tool_out = f"ERROR: already tried '{rel_path}'. Pick one from: {files_hint}"
+                    else:
+                        seen_missing_reads.add(rel_path)
+                        tool_out = f"ERROR: invalid or missing path '{rel_path}'. Available files: {files_hint}"
                 else:
                     tool_out = target.read_text(encoding="utf-8")
             elif name == "edit_file":
@@ -193,6 +207,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--timeout", type=int, default=120, help="HTTP timeout per turn (seconds)")
     parser.add_argument("--tasks-root", type=Path, default=DEFAULT_TASKS_ROOT)
     parser.add_argument("--tasks", nargs="*", help="Specific task folder names to run")
+    parser.add_argument("--include-planning", action="store_true", help="Include planning tasks in pytest eval")
     parser.add_argument("--results-csv", type=Path, default=DEFAULT_CSV_PATH)
     parser.add_argument("--log-jsonl", type=Path, help="Optional per-task JSONL output path")
     parser.add_argument("--no-csv", action="store_true", help="Skip appending to results.csv")
@@ -202,6 +217,7 @@ def parse_args() -> argparse.Namespace:
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s | %(message)s")
     args = parse_args()
+    manifest = load_task_manifest(args.tasks_root)
 
     if args.tasks:
         task_dirs = [args.tasks_root / name for name in args.tasks]
@@ -214,10 +230,17 @@ def main() -> None:
         raise SystemExit(f"No task_* directories found under {args.tasks_root}")
 
     results = []
+    skipped = []
     for task_dir in task_dirs:
         if not task_dir.exists():
             raise SystemExit(f"Missing task directory: {task_dir}")
-        res = run_task(task_dir, model=args.model, max_turns=args.max_turns, timeout=args.timeout)
+        meta = manifest.get(task_dir.name, {})
+        if meta.get("type") == "planning" and not args.include_planning:
+            skipped.append(task_dir.name)
+            logging.info("Skipping %s (type=planning; pass --include-planning to run)", task_dir.name)
+            continue
+        prompt = meta.get("prompt") or f"Fix the bug in {task_dir.name} so pytest passes."
+        res = run_task(task_dir, prompt=prompt, model=args.model, max_turns=args.max_turns, timeout=args.timeout)
         results.append(res)
         logging.info(
             "Task %s -> passed=%s turns=%d invalid=%d/%d tok/s=%.1f",
@@ -228,6 +251,9 @@ def main() -> None:
             res["total_calls"],
             res["tok_per_sec"],
         )
+
+    if not results:
+        raise SystemExit("No executable tasks ran.")
 
     if args.log_jsonl:
         args.log_jsonl.parent.mkdir(parents=True, exist_ok=True)
@@ -246,7 +272,7 @@ def main() -> None:
     avg_tok_per_sec = (sum(rates_with_speed) / len(rates_with_speed)) if rates_with_speed else 0.0
 
     print(
-        f"Summary ({task_count} tasks): pass_rate={pass_rate:.2f} "
+        f"Summary ({task_count} tasks, skipped={skipped}): pass_rate={pass_rate:.2f} "
         f"invalid_tool_rate={invalid_rate:.2f} avg_turns={avg_turns:.1f} tok_per_sec={avg_tok_per_sec:.1f}"
     )
 
@@ -264,10 +290,11 @@ def main() -> None:
                 f"{invalid_rate:.2f}",
                 f"{avg_turns:.1f}",
                 f"{avg_tok_per_sec:.1f}",
-                f"tasks={[r['task'] for r in results]}",
+                f"tasks={[r['task'] for r in results]} skipped={skipped}",
             ])
 
 
 if __name__ == "__main__":
     main()
+
 
