@@ -205,6 +205,7 @@ def run_task(task_dir: Path, prompt: str, model: str, max_turns: int, timeout: i
                         tool_out = f"ERROR: patch already attempted on '{rel_path}'; try a different old/new edit."
                         messages.append({"role": "user", "content": f"Tool output:\n{tool_out}"})
                         continue
+                    attempted_edit_patches.add(patch_key)
                     text = target.read_text(encoding="utf-8")
                     if old == new:
                         tool_out = "ERROR: old and new are identical; no change made."
@@ -225,7 +226,6 @@ def run_task(task_dir: Path, prompt: str, model: str, max_turns: int, timeout: i
                             seen_failed_edits.add(key)
                             tool_out = f"ERROR: old snippet not found in {rel_path}. Current content:\n{text}"
                     else:
-                        attempted_edit_patches.add((rel_path.replace("\\", "/").lstrip("./"), old, new))
                         target.write_text(text.replace(old, new, 1), encoding="utf-8")
                         tool_out = "Updated file (1 replacement)."
             elif name == "run_command":
