@@ -3,3 +3,4 @@
 2026-12-24,baseline,qwen2.5-coder:7b,Q4_K_M,4096,0.00,1.00,1,20.2,19/81 CPU/GPU - plan/TODO only, no tool execution
 2026-12-24,offline_prompt,wumble-4k,Q4_K_M,16384,0.00,1.00,1,91.2,offline Modelfile from cached 3b - raw JSON skill output, no tool execution
 2026-12-25,api_probe,qwen2.5-coder:7b,Q4_K_M,4096,0.00,1.00,1,0.0,api/chat returned JSON read_file in content, no tool_calls field
+2026-12-25,shim_loop,wumble-4k:latest,Q4_K_M,16384,1.00,0.00,3,0.0,sandboxed offline shim loop on task_02_bugfix
