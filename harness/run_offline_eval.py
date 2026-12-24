@@ -17,6 +17,7 @@ OLLAMA_CHAT_URL = "http://127.0.0.1:11434/api/chat"
 
 SYSTEM_PROMPT = (
     "You are Wumble. Reply with ONLY ONE JSON tool call per turn: "
+    '{"name":"list_files","arguments":{}}, '
     '{"name":"read_file","arguments":{"path":"<file>"}}, '
     '{"name":"edit_file","arguments":{"path":"<file>","old":"...","new":"..."}}, '
     'or {"name":"run_command","arguments":{"command":"pytest"}}.'
@@ -69,6 +70,14 @@ def is_within_dir(target: Path, root: Path) -> bool:
         return False
 
 
+def list_workspace_files(work_dir: Path) -> list[str]:
+    files = []
+    for p in sorted(work_dir.rglob("*")):
+        if p.is_file() and "__pycache__" not in p.parts:
+            files.append(p.relative_to(work_dir).as_posix())
+    return files
+
+
 def run_task(task_dir: Path, model: str, max_turns: int, timeout: int) -> dict:
     invalid_calls = 0
     total_calls = 0
@@ -80,12 +89,16 @@ def run_task(task_dir: Path, model: str, max_turns: int, timeout: int) -> dict:
     with tempfile.TemporaryDirectory(prefix=f"wumble_{task_dir.name}_") as tmp:
         work_dir = Path(tmp) / task_dir.name
         shutil.copytree(task_dir, work_dir)
+        available_files = list_workspace_files(work_dir)
 
         messages = [
             {"role": "system", "content": SYSTEM_PROMPT},
             {
                 "role": "user",
-                "content": f"Fix the bug in {task_dir.name} so pytest passes.",
+                "content": (
+                    f"Fix the bug in {task_dir.name} so pytest passes. "
+                    f"Files in workspace: {', '.join(available_files)}"
+                ),
             },
         ]
 
@@ -110,11 +123,14 @@ def run_task(task_dir: Path, model: str, max_turns: int, timeout: int) -> dict:
             args = call.get("arguments") or {}
             logging.info("[%s] Turn %d: %s %s", task_dir.name, turn, name, args)
 
-            if name == "read_file":
+            if name == "list_files":
+                tool_out = "\n".join(list_workspace_files(work_dir)) or "(empty)"
+            elif name == "read_file":
                 rel_path = str(args.get("path", ""))
                 target = work_dir / rel_path
                 if not rel_path or not is_within_dir(target, work_dir) or not target.exists():
-                    tool_out = "ERROR: invalid or missing path"
+                    files_hint = ", ".join(list_workspace_files(work_dir))
+                    tool_out = f"ERROR: invalid or missing path '{rel_path}'. Available files: {files_hint}"
                 else:
                     tool_out = target.read_text(encoding="utf-8")
             elif name == "edit_file":
@@ -123,7 +139,8 @@ def run_task(task_dir: Path, model: str, max_turns: int, timeout: int) -> dict:
                 new = args.get("new", "")
                 target = work_dir / rel_path
                 if not rel_path or not is_within_dir(target, work_dir) or not target.exists():
-                    tool_out = "ERROR: invalid or missing path"
+                    files_hint = ", ".join(list_workspace_files(work_dir))
+                    tool_out = f"ERROR: invalid or missing path '{rel_path}'. Available files: {files_hint}"
                 elif not isinstance(old, str) or not isinstance(new, str):
                     tool_out = "ERROR: old/new must be strings"
                 else:
@@ -169,7 +186,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--model", default="wumble-4k:latest", help="Ollama model tag")
     parser.add_argument("--quant", default="Q4_K_M", help="Quantization label for results.csv")
     parser.add_argument("--ctx", type=int, default=16384, help="Context window label for results.csv")
-    parser.add_argument("--max-turns", type=int, default=5, help="Max turns per task")
+    parser.add_argument("--max-turns", type=int, default=6, help="Max turns per task")
     parser.add_argument("--timeout", type=int, default=120, help="HTTP timeout per turn (seconds)")
     parser.add_argument("--tasks-root", type=Path, default=DEFAULT_TASKS_ROOT)
     parser.add_argument("--tasks", nargs="*", help="Specific task folder names to run")
