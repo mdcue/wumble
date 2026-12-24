@@ -98,6 +98,7 @@ def run_task(task_dir: Path, prompt: str, model: str, max_turns: int, timeout: i
     seen_reads: set[str] = set()
     last_call_sig: str | None = None
     repeat_call_streak = 0
+    recent_calls: list[str] = []
 
     with tempfile.TemporaryDirectory(prefix=f"wumble_{task_dir.name}_") as tmp:
         work_dir = Path(tmp) / task_dir.name
@@ -132,6 +133,20 @@ def run_task(task_dir: Path, prompt: str, model: str, max_turns: int, timeout: i
             name = call.get("name")
             args = call.get("arguments") or {}
             logging.info("[%s] Turn %d: %s %s", task_dir.name, turn, name, args)
+            call_sig = f"{name}:{json.dumps(args, sort_keys=True, default=str)}"
+            recent_calls.append(call_sig)
+            if len(recent_calls) > 4:
+                recent_calls.pop(0)
+            is_two_cycle = (
+                len(recent_calls) == 4
+                and recent_calls[0] == recent_calls[2]
+                and recent_calls[1] == recent_calls[3]
+                and recent_calls[0] != recent_calls[1]
+            )
+            if is_two_cycle:
+                tool_out = f"ERROR: alternating {name} loop detected. Stop repeating and try a different action."
+                messages.append({"role": "user", "content": f"Tool output:\n{tool_out}"})
+                continue
 
             if name == "list_files":
                 files = list_workspace_files(work_dir)
