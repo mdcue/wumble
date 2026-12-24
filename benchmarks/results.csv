@@ -5,3 +5,4 @@
 2026-12-25,api_probe,qwen2.5-coder:7b,Q4_K_M,4096,0.00,1.00,1,0.0,api/chat returned JSON read_file in content, no tool_calls field
 2026-12-25,shim_loop,wumble-4k:latest,Q4_K_M,16384,1.00,0.00,3,0.0,sandboxed offline shim loop on task_02_bugfix
 2026-12-25,multi_task_shim,wumble-4k:latest,Q4_K_M,16384,0.00,0.30,5.0,115.5,"tasks=['task_01_plan', 'task_02_bugfix', 'task_03_bounds', 'task_03_loop']"
+2026-12-25,multi_task_shim,wumble-4k:latest,Q4_K_M,16384,0.25,0.00,6.0,113.7,"tasks=['task_01_plan', 'task_02_bugfix', 'task_03_bounds', 'task_03_loop']"
