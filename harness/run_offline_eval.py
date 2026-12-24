@@ -95,6 +95,9 @@ def run_task(task_dir: Path, prompt: str, model: str, max_turns: int, timeout: i
     turns_used = 0
     seen_missing_reads: set[str] = set()
     seen_failed_edits: set[tuple[str, str]] = set()
+    seen_reads: set[str] = set()
+    last_call_sig: str | None = None
+    repeat_call_streak = 0
 
     with tempfile.TemporaryDirectory(prefix=f"wumble_{task_dir.name}_") as tmp:
         work_dir = Path(tmp) / task_dir.name
@@ -151,8 +154,10 @@ def run_task(task_dir: Path, prompt: str, model: str, max_turns: int, timeout: i
                         tool_out = f"ERROR: invalid or missing path '{rel_path}'. Available files: {files_hint}"
                 else:
                     tool_out = target.read_text(encoding="utf-8")
+                    seen_reads.add(rel_path.replace("\\", "/").lstrip("./"))
             elif name == "edit_file":
                 rel_path = str(args.get("path", ""))
+                norm_path = rel_path.replace("\\", "/").lstrip("./")
                 old = args.get("old", "")
                 new = args.get("new", "")
                 target = work_dir / rel_path
@@ -162,6 +167,10 @@ def run_task(task_dir: Path, prompt: str, model: str, max_turns: int, timeout: i
                 elif not isinstance(old, str) or not isinstance(new, str):
                     tool_out = "ERROR: old/new must be strings"
                 else:
+                    if norm_path not in seen_reads:
+                        tool_out = f"ERROR: call read_file on '{rel_path}' before editing it."
+                        messages.append({"role": "user", "content": f"Tool output:\n{tool_out}"})
+                        continue
                     text = target.read_text(encoding="utf-8")
                     if old == new:
                         tool_out = "ERROR: old and new are identical; no change made."
