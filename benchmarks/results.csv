@@ -1,3 +1,5 @@
 ﻿date,stage,model,quant,ctx,pass_rate,invalid_tool_rate,avg_turns,tok_per_sec,notes
 2026-12-24,baseline,qwen2.5-coder:3b,Q4_K_M,4096,0.00,1.00,1,107.9,100% GPU - raw JSON execute dump + hallucinated CLI code
 2026-12-24,baseline,qwen2.5-coder:7b,Q4_K_M,4096,0.00,1.00,1,20.2,19/81 CPU/GPU - plan/TODO only, no tool execution
+2026-12-24,offline_prompt,wumble-4k,Q4_K_M,16384,0.00,1.00,1,91.2,offline Modelfile from cached 3b - raw JSON skill output, no tool execution
+2026-12-25,api_probe,qwen2.5-coder:7b,Q4_K_M,4096,0.00,1.00,1,0.0,api/chat returned JSON read_file in content, no tool_calls field
