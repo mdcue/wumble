@@ -163,7 +163,9 @@ def run_task(task_dir: Path, prompt: str, model: str, max_turns: int, timeout: i
                     tool_out = "ERROR: old/new must be strings"
                 else:
                     text = target.read_text(encoding="utf-8")
-                    if old not in text:
+                    if old == new:
+                        tool_out = "ERROR: old and new are identical; no change made."
+                    elif old not in text:
                         key = (rel_path, old)
                         if key in seen_failed_edits:
                             tool_out = f"ERROR: old snippet not found again in {rel_path}. Read the file first and copy exact lines."
