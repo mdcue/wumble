@@ -99,6 +99,7 @@ def run_task(task_dir: Path, prompt: str, model: str, max_turns: int, timeout: i
     last_call_sig: str | None = None
     repeat_call_streak = 0
     recent_calls: list[str] = []
+    attempted_edit_patches: set[tuple[str, str, str]] = set()
 
     with tempfile.TemporaryDirectory(prefix=f"wumble_{task_dir.name}_") as tmp:
         work_dir = Path(tmp) / task_dir.name
@@ -186,6 +187,16 @@ def run_task(task_dir: Path, prompt: str, model: str, max_turns: int, timeout: i
                         tool_out = f"ERROR: call read_file on '{rel_path}' before editing it."
                         messages.append({"role": "user", "content": f"Tool output:\n{tool_out}"})
                         continue
+                    norm_path = rel_path.replace("\\", "/").lstrip("./")
+                    if Path(norm_path).name.startswith("test_"):
+                        tool_out = f"ERROR: editing test file '{rel_path}' is disallowed; edit scoring.py instead."
+                        messages.append({"role": "user", "content": f"Tool output:\n{tool_out}"})
+                        continue
+                    patch_key = (norm_path, old, new)
+                    if patch_key in attempted_edit_patches:
+                        tool_out = f"ERROR: patch already attempted on '{rel_path}'; try a different old/new edit."
+                        messages.append({"role": "user", "content": f"Tool output:\n{tool_out}"})
+                        continue
                     text = target.read_text(encoding="utf-8")
                     if old == new:
                         tool_out = "ERROR: old and new are identical; no change made."
@@ -197,6 +208,7 @@ def run_task(task_dir: Path, prompt: str, model: str, max_turns: int, timeout: i
                             seen_failed_edits.add(key)
                             tool_out = f"ERROR: old snippet not found in {rel_path}. Current content:\n{text}"
                     else:
+                        attempted_edit_patches.add((rel_path.replace("\\", "/").lstrip("./"), old, new))
                         target.write_text(text.replace(old, new, 1), encoding="utf-8")
                         tool_out = "Updated file (1 replacement)."
             elif name == "run_command":
