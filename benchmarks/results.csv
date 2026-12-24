@@ -18,3 +18,5 @@
 2026-12-25,multi_task_shim,wumble-4k:latest,Q4_K_M,16384,0.75,0.00,5.2,111.7,"tasks=['task_02_bugfix', 'task_03_bounds', 'task_03_loop', 'task_04_edge_cases'] skipped=['task_01_plan']"
 2026-12-25,multi_task_shim,wumble-4k:latest,Q4_K_M,16384,0.75,0.00,5.2,111.2,"tasks=['task_02_bugfix', 'task_03_bounds', 'task_03_loop', 'task_04_edge_cases'] skipped=['task_01_plan']"
 2026-12-25,multi_task_shim,wumble-4k:v2,Q4_K_M,16384,0.50,0.00,5.8,97.5,"tasks=['task_02_bugfix', 'task_03_bounds', 'task_03_loop', 'task_04_edge_cases'] skipped=['task_01_plan']"
+2026-12-25,multi_task_shim,wumble-4k:latest,Q4_K_M,16384,0.75,0.00,5.2,112.7,"tasks=['task_02_bugfix', 'task_03_bounds', 'task_03_loop', 'task_04_edge_cases'] skipped=['task_01_plan']"
+2026-12-25,multi_task_shim,wumble-4k:v2,Q4_K_M,16384,0.75,0.00,5.2,114.2,"tasks=['task_02_bugfix', 'task_03_bounds', 'task_03_loop', 'task_04_edge_cases'] skipped=['task_01_plan']"
