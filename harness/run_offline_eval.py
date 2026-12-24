@@ -1,5 +1,7 @@
-﻿import csv
+﻿import argparse
+import csv
 import json
+import logging
 import re
 import shutil
 import subprocess
@@ -9,11 +11,23 @@ from datetime import date
 from pathlib import Path
 from urllib import request
 
+DEFAULT_TASKS_ROOT = Path(r"D:\wumble\harness\eval_tasks")
+DEFAULT_CSV_PATH = Path(r"D:\wumble\benchmarks\results.csv")
+OLLAMA_CHAT_URL = "http://127.0.0.1:11434/api/chat"
+
+SYSTEM_PROMPT = (
+    "You are Wumble. Reply with ONLY ONE JSON tool call per turn: "
+    '{"name":"read_file","arguments":{"path":"<file>"}}, '
+    '{"name":"edit_file","arguments":{"path":"<file>","old":"...","new":"..."}}, '
+    'or {"name":"run_command","arguments":{"command":"pytest"}}.'
+)
+
+
 def extract_tool_call(text: str) -> dict | None:
     cleaned = text.strip()
-    m = re.search(r"<tool_call>\s*(\{.*?\})\s*</tool_call>", cleaned, re.S)
-    if m:
-        raw = m.group(1)
+    match = re.search(r"<tool_call>\s*(\{.*?\})\s*</tool_call>", cleaned, re.S)
+    if match:
+        raw = match.group(1)
     else:
         fence = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", cleaned, re.S)
         raw = fence.group(1) if fence else cleaned
@@ -30,69 +44,88 @@ def extract_tool_call(text: str) -> dict | None:
         return {"name": fn["name"], "arguments": fn["arguments"]}
     return None
 
-def chat(messages: list[dict], model: str = "wumble-4k:latest") -> str:
+
+def chat(messages: list[dict], model: str, timeout: int = 120) -> tuple[str, int, int]:
     payload = {"model": model, "stream": False, "messages": messages}
     req = request.Request(
-        "http://127.0.0.1:11434/api/chat",
+        OLLAMA_CHAT_URL,
         data=json.dumps(payload).encode("utf-8"),
         headers={"Content-Type": "application/json"},
         method="POST",
     )
-    with request.urlopen(req, timeout=120) as resp:
+    with request.urlopen(req, timeout=timeout) as resp:
         data = json.loads(resp.read().decode("utf-8"))
-    return data.get("message", {}).get("content", "")
+    content = data.get("message", {}).get("content", "")
+    eval_count = int(data.get("eval_count") or 0)
+    eval_duration = int(data.get("eval_duration") or 0)
+    return content, eval_count, eval_duration
 
-def main() -> None:
-    src_dir = Path(r"D:\wumble\harness\eval_tasks\task_02_bugfix")
-    model = "wumble-4k:latest"
-    max_turns = 4
+
+def is_within_dir(target: Path, root: Path) -> bool:
+    try:
+        target.resolve().relative_to(root.resolve())
+        return True
+    except ValueError:
+        return False
+
+
+def run_task(task_dir: Path, model: str, max_turns: int, timeout: int) -> dict:
     invalid_calls = 0
     total_calls = 0
+    total_tokens = 0
+    total_ns = 0
     passed = False
+    turns_used = 0
 
-    with tempfile.TemporaryDirectory(prefix="wumble_eval_") as tmp:
-        work_dir = Path(tmp) / "task_02_bugfix"
-        shutil.copytree(src_dir, work_dir)
+    with tempfile.TemporaryDirectory(prefix=f"wumble_{task_dir.name}_") as tmp:
+        work_dir = Path(tmp) / task_dir.name
+        shutil.copytree(task_dir, work_dir)
+
         messages = [
+            {"role": "system", "content": SYSTEM_PROMPT},
             {
-                "role": "system",
-                "content": (
-                    "You are Wumble. Reply with ONLY ONE JSON tool call per turn: "
-                    '{"name":"read_file","arguments":{"path":"calc.py"}}, '
-                    '{"name":"edit_file","arguments":{"path":"calc.py","old":"...","new":"..."}}, '
-                    'or {"name":"run_command","arguments":{"command":"pytest"}}.'
-                ),
+                "role": "user",
+                "content": f"Fix the bug in {task_dir.name} so pytest passes.",
             },
-            {"role": "user", "content": "Fix the off-by-one bug in calc.py so pytest passes."},
         ]
 
         for turn in range(1, max_turns + 1):
-            content = chat(messages, model=model)
+            turns_used = turn
+            content, eval_count, eval_duration = chat(messages, model=model, timeout=timeout)
+            total_tokens += eval_count
+            total_ns += eval_duration
             messages.append({"role": "assistant", "content": content})
+
             call = extract_tool_call(content)
             total_calls += 1
             if not call:
                 invalid_calls += 1
-                print(f"Turn {turn}: invalid tool call -> {content!r}")
-                messages.append({"role": "user", "content": "Invalid JSON. Output only one valid tool call."})
+                logging.warning("[%s] Turn %d: invalid JSON -> %r", task_dir.name, turn, content)
+                messages.append(
+                    {"role": "user", "content": "Invalid JSON. Output only one valid tool call."}
+                )
                 continue
 
             name = call.get("name")
             args = call.get("arguments") or {}
-            print(f"Turn {turn}: {name} {args}")
+            logging.info("[%s] Turn %d: %s %s", task_dir.name, turn, name, args)
 
             if name == "read_file":
-                target = (work_dir / args.get("path", "")).resolve()
-                if not str(target).startswith(str(work_dir.resolve())) or not target.exists():
+                rel_path = str(args.get("path", ""))
+                target = work_dir / rel_path
+                if not rel_path or not is_within_dir(target, work_dir) or not target.exists():
                     tool_out = "ERROR: invalid or missing path"
                 else:
                     tool_out = target.read_text(encoding="utf-8")
             elif name == "edit_file":
-                target = (work_dir / args.get("path", "")).resolve()
+                rel_path = str(args.get("path", ""))
                 old = args.get("old", "")
                 new = args.get("new", "")
-                if not str(target).startswith(str(work_dir.resolve())) or not target.exists():
+                target = work_dir / rel_path
+                if not rel_path or not is_within_dir(target, work_dir) or not target.exists():
                     tool_out = "ERROR: invalid or missing path"
+                elif not isinstance(old, str) or not isinstance(new, str):
+                    tool_out = "ERROR: old/new must be strings"
                 else:
                     text = target.read_text(encoding="utf-8")
                     if old not in text:
@@ -101,40 +134,119 @@ def main() -> None:
                         target.write_text(text.replace(old, new, 1), encoding="utf-8")
                         tool_out = "Updated file (1 replacement)."
             elif name == "run_command":
-                proc = subprocess.run(
-                    [sys.executable, "-m", "pytest", str(work_dir)],
-                    capture_output=True,
-                    text=True,
-                )
-                tool_out = (proc.stdout + proc.stderr).strip()
-                if proc.returncode == 0:
-                    passed = True
-                    break
+                cmd = str(args.get("command", "")).strip()
+                if cmd.startswith("pytest"):
+                    proc = subprocess.run(
+                        [sys.executable, "-m", "pytest", str(work_dir)],
+                        capture_output=True,
+                        text=True,
+                    )
+                    tool_out = (proc.stdout + proc.stderr).strip()
+                    if proc.returncode == 0:
+                        passed = True
+                        break
+                else:
+                    tool_out = f"ERROR: unsupported command '{cmd}' (only pytest is allowed in sandbox)"
             else:
                 invalid_calls += 1
                 tool_out = f"ERROR: unknown tool {name}"
 
             messages.append({"role": "user", "content": f"Tool output:\n{tool_out}"})
 
-    invalid_rate = (invalid_calls / total_calls) if total_calls else 1.0
-    pass_rate = 1.0 if passed else 0.0
-    print(f"Result: passed={passed} turns={turn} invalid_tool_rate={invalid_rate:.2f}")
+    tok_per_sec = (total_tokens / (total_ns / 1e9)) if total_ns > 0 else 0.0
+    return {
+        "task": task_dir.name,
+        "passed": passed,
+        "turns": turns_used,
+        "total_calls": total_calls,
+        "invalid_calls": invalid_calls,
+        "tok_per_sec": tok_per_sec,
+    }
 
-    csv_path = Path(r"D:\wumble\benchmarks\results.csv")
-    with csv_path.open("a", newline="", encoding="utf-8") as f:
-        writer = csv.writer(f)
-        writer.writerow([
-            date.today().isoformat(),
-            "shim_loop",
-            model,
-            "Q4_K_M",
-            16384,
-            f"{pass_rate:.2f}",
-            f"{invalid_rate:.2f}",
-            turn,
-            0.0,
-            "sandboxed offline shim loop on task_02_bugfix",
-        ])
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="Run sandboxed offline Wumble eval tasks.")
+    parser.add_argument("--model", default="wumble-4k:latest", help="Ollama model tag")
+    parser.add_argument("--quant", default="Q4_K_M", help="Quantization label for results.csv")
+    parser.add_argument("--ctx", type=int, default=16384, help="Context window label for results.csv")
+    parser.add_argument("--max-turns", type=int, default=5, help="Max turns per task")
+    parser.add_argument("--timeout", type=int, default=120, help="HTTP timeout per turn (seconds)")
+    parser.add_argument("--tasks-root", type=Path, default=DEFAULT_TASKS_ROOT)
+    parser.add_argument("--tasks", nargs="*", help="Specific task folder names to run")
+    parser.add_argument("--results-csv", type=Path, default=DEFAULT_CSV_PATH)
+    parser.add_argument("--log-jsonl", type=Path, help="Optional per-task JSONL output path")
+    parser.add_argument("--no-csv", action="store_true", help="Skip appending to results.csv")
+    return parser.parse_args()
+
+
+def main() -> None:
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s | %(message)s")
+    args = parse_args()
+
+    if args.tasks:
+        task_dirs = [args.tasks_root / name for name in args.tasks]
+    else:
+        task_dirs = sorted(
+            p for p in args.tasks_root.iterdir() if p.is_dir() and p.name.startswith("task_")
+        )
+
+    if not task_dirs:
+        raise SystemExit(f"No task_* directories found under {args.tasks_root}")
+
+    results = []
+    for task_dir in task_dirs:
+        if not task_dir.exists():
+            raise SystemExit(f"Missing task directory: {task_dir}")
+        res = run_task(task_dir, model=args.model, max_turns=args.max_turns, timeout=args.timeout)
+        results.append(res)
+        logging.info(
+            "Task %s -> passed=%s turns=%d invalid=%d/%d tok/s=%.1f",
+            res["task"],
+            res["passed"],
+            res["turns"],
+            res["invalid_calls"],
+            res["total_calls"],
+            res["tok_per_sec"],
+        )
+
+    if args.log_jsonl:
+        args.log_jsonl.parent.mkdir(parents=True, exist_ok=True)
+        with args.log_jsonl.open("a", encoding="utf-8") as f:
+            for item in results:
+                rec = {"date": date.today().isoformat(), "model": args.model, **item}
+                f.write(json.dumps(rec) + "\n")
+
+    task_count = len(results)
+    pass_rate = sum(1 for r in results if r["passed"]) / task_count
+    total_calls = sum(r["total_calls"] for r in results)
+    invalid_calls = sum(r["invalid_calls"] for r in results)
+    invalid_rate = (invalid_calls / total_calls) if total_calls else 1.0
+    avg_turns = sum(r["turns"] for r in results) / task_count
+    rates_with_speed = [r["tok_per_sec"] for r in results if r["tok_per_sec"] > 0]
+    avg_tok_per_sec = (sum(rates_with_speed) / len(rates_with_speed)) if rates_with_speed else 0.0
+
+    print(
+        f"Summary ({task_count} tasks): pass_rate={pass_rate:.2f} "
+        f"invalid_tool_rate={invalid_rate:.2f} avg_turns={avg_turns:.1f} tok_per_sec={avg_tok_per_sec:.1f}"
+    )
+
+    if not args.no_csv:
+        args.results_csv.parent.mkdir(parents=True, exist_ok=True)
+        with args.results_csv.open("a", newline="", encoding="utf-8") as f:
+            writer = csv.writer(f)
+            writer.writerow([
+                date.today().isoformat(),
+                "multi_task_shim",
+                args.model,
+                args.quant,
+                args.ctx,
+                f"{pass_rate:.2f}",
+                f"{invalid_rate:.2f}",
+                f"{avg_turns:.1f}",
+                f"{avg_tok_per_sec:.1f}",
+                f"tasks={[r['task'] for r in results]}",
+            ])
+
 
 if __name__ == "__main__":
     main()

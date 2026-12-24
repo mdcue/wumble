@@ -1,0 +1,4 @@
+{"date": "2026-12-25", "model": "wumble-4k:latest", "task": "task_01_plan", "passed": false, "turns": 5, "total_calls": 5, "invalid_calls": 2, "tok_per_sec": 111.87821875439843}
+{"date": "2026-12-25", "model": "wumble-4k:latest", "task": "task_02_bugfix", "passed": false, "turns": 5, "total_calls": 5, "invalid_calls": 2, "tok_per_sec": 116.658675088137}
+{"date": "2026-12-25", "model": "wumble-4k:latest", "task": "task_03_bounds", "passed": false, "turns": 5, "total_calls": 5, "invalid_calls": 0, "tok_per_sec": 117.51755908195283}
+{"date": "2026-12-25", "model": "wumble-4k:latest", "task": "task_03_loop", "passed": false, "turns": 5, "total_calls": 5, "invalid_calls": 2, "tok_per_sec": 115.87706573833123}
