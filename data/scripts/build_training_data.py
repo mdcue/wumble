@@ -27,7 +27,9 @@ def _has_bad_turns(trace: dict) -> bool:
     )
 
 
-def _is_clean_verified(trace: dict) -> bool:
+def _is_clean_verified(trace: dict, require_hidden_verified: bool = False) -> bool:
+    if require_hidden_verified and trace.get("hidden_verified") is not True:
+        return False
     return (
         bool(trace.get("passed"))
         and bool(trace.get("pytest_verified"))
@@ -41,6 +43,7 @@ def _trace_fingerprint(trace: dict) -> str:
         "task": trace.get("task"),
         "messages": trace.get("messages"),
         "passed": trace.get("passed"),
+        "hidden_verified": trace.get("hidden_verified"),
         "turns": [t.get("turn") for t in trace.get("turn_details", [])],
     }
     return hashlib.sha256(json.dumps(payload, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
@@ -87,7 +90,13 @@ def _messages_ending_in_assistant(trace: dict) -> list[dict]:
     return messages
 
 
-def build_sft_record(trace: dict, clean_only: bool = True) -> tuple[dict | None, str]:
+def build_sft_record(
+    trace: dict,
+    clean_only: bool = True,
+    require_hidden_verified: bool = False,
+) -> tuple[dict | None, str]:
+    if require_hidden_verified and trace.get("hidden_verified") is not True:
+        return None, "hidden_tests_not_verified"
     if not (trace.get("passed") and trace.get("pytest_verified")):
         return None, "not_pytest_verified"
     if clean_only and _has_bad_turns(trace):
@@ -105,7 +114,11 @@ def _sequence_key(messages: list[dict]) -> str:
     return json.dumps(messages, sort_keys=True, ensure_ascii=False)
 
 
-def build_dpo_pairs(traces: list[dict], max_pairs_per_context: int = 32) -> list[dict]:
+def build_dpo_pairs(
+    traces: list[dict],
+    max_pairs_per_context: int = 32,
+    require_hidden_verified: bool = False,
+) -> list[dict]:
     """Sequence-level conversational DPO pairs sharing an identical initial prompt."""
     buckets: dict[tuple[str, str], dict] = {}
     for trace in traces:
@@ -118,7 +131,7 @@ def build_dpo_pairs(traces: list[dict], max_pairs_per_context: int = 32) -> list
             "prompt": prompt_msgs, "chosen": {}, "rejected": {},
         })
 
-        clean = _is_clean_verified(trace)
+        clean = _is_clean_verified(trace, require_hidden_verified=require_hidden_verified)
         has_bad = _has_bad_turns(trace)
         failed = not (trace.get("passed") and trace.get("pytest_verified"))
         continuation = _messages_ending_in_assistant(trace)[2:]
@@ -156,6 +169,11 @@ def build_dpo_pairs(traces: list[dict], max_pairs_per_context: int = 32) -> list
     return pairs
 
 
+def load_manifest_task_ids(path: Path) -> set[str]:
+    items = json.loads(path.read_text(encoding="utf-8-sig"))
+    return {item["id"] for item in items if isinstance(item, dict) and "id" in item}
+
+
 def build_datasets(
     inputs: list[Path],
     sft_output: Path,
@@ -163,13 +181,35 @@ def build_datasets(
     stats_output: Path,
     clean_only_sft: bool = True,
     max_dpo_per_context: int = 32,
+    allowed_task_ids: set[str] | None = None,
+    forbidden_task_ids: set[str] | None = None,
+    require_hidden_verified: bool = False,
 ) -> dict:
     traces, raw_input_rows = load_trace_records(inputs)
+
+    forbidden_hits = sorted({
+        t["task"] for t in traces if forbidden_task_ids and t["task"] in forbidden_task_ids
+    })
+    if forbidden_hits:
+        raise ValueError(
+            "Refusing to build training data because holdout task traces were found: "
+            + ", ".join(forbidden_hits[:10])
+        )
+
+    filtered_non_train_rows = 0
+    if allowed_task_ids is not None:
+        before = len(traces)
+        traces = [t for t in traces if t["task"] in allowed_task_ids]
+        filtered_non_train_rows = before - len(traces)
+
     sft_records = []
     sft_drop_reasons: dict[str, int] = {}
     seen_sft = set()
     for trace in traces:
-        record, reason = build_sft_record(trace, clean_only=clean_only_sft)
+        record, reason = build_sft_record(
+            trace, clean_only=clean_only_sft,
+            require_hidden_verified=require_hidden_verified,
+        )
         if record is None:
             sft_drop_reasons[reason] = sft_drop_reasons.get(reason, 0) + 1
             continue
@@ -180,13 +220,20 @@ def build_datasets(
         seen_sft.add(key)
         sft_records.append(record)
 
-    dpo_pairs = build_dpo_pairs(traces, max_pairs_per_context=max_dpo_per_context)
+    dpo_pairs = build_dpo_pairs(
+        traces, max_pairs_per_context=max_dpo_per_context,
+        require_hidden_verified=require_hidden_verified,
+    )
     sft_chars = sum(len(json.dumps(r["messages"], ensure_ascii=False)) for r in sft_records)
     stats = {
         "input_files": [str(p) for p in sorted(inputs, key=lambda p: str(p))],
         "raw_input_rows": raw_input_rows,
+        "filtered_non_train_rows": filtered_non_train_rows,
         "input_trace_rows": len(traces),
         "clean_only_sft": clean_only_sft,
+        "require_hidden_verified": require_hidden_verified,
+        "train_manifest_filter_applied": allowed_task_ids is not None,
+        "holdout_manifest_guard_applied": forbidden_task_ids is not None,
         "sft_kept_rows": len(sft_records),
         "sft_dropped_rows": len(traces) - len(sft_records),
         "sft_drop_reasons": sft_drop_reasons,
@@ -212,14 +259,26 @@ def main() -> None:
     parser.add_argument("--sft-output", type=Path, default=REPO_ROOT / "data" / "trajectories.jsonl")
     parser.add_argument("--dpo-output", type=Path, default=REPO_ROOT / "data" / "dpo_pairs.jsonl")
     parser.add_argument("--stats", type=Path, default=REPO_ROOT / "benchmarks" / "training_dataset_stats.json")
-    parser.add_argument("--allow-dirty-sft", action="store_true", help="Opt in to SFT sequences containing rejected earlier actions (not recommended)")
+    parser.add_argument("--allow-dirty-sft", action="store_true")
     parser.add_argument("--max-dpo-per-context", type=int, default=32)
+    parser.add_argument("--train-tasks-manifest", type=Path, help="Only allow trace task IDs listed in this tasks.json")
+    parser.add_argument("--holdout-tasks-manifest", type=Path, help="Hard-fail if any trace has a task ID in this holdout tasks.json")
+    parser.add_argument("--require-hidden-verified", action="store_true", help="Require hidden_verified=True for SFT and DPO chosen")
     args = parser.parse_args()
-    stats = build_datasets(
-        args.input, args.sft_output, args.dpo_output, args.stats,
-        clean_only_sft=not args.allow_dirty_sft,
-        max_dpo_per_context=args.max_dpo_per_context,
-    )
+
+    allowed = load_manifest_task_ids(args.train_tasks_manifest) if args.train_tasks_manifest else None
+    forbidden = load_manifest_task_ids(args.holdout_tasks_manifest) if args.holdout_tasks_manifest else None
+    try:
+        stats = build_datasets(
+            args.input, args.sft_output, args.dpo_output, args.stats,
+            clean_only_sft=not args.allow_dirty_sft,
+            max_dpo_per_context=args.max_dpo_per_context,
+            allowed_task_ids=allowed,
+            forbidden_task_ids=forbidden,
+            require_hidden_verified=args.require_hidden_verified,
+        )
+    except ValueError as exc:
+        raise SystemExit(str(exc))
     print(json.dumps(stats, indent=2))
 
 

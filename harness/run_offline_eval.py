@@ -312,6 +312,53 @@ def _git_revision() -> str:
         return "unknown"
 
 
+def _hidden_test_files(hidden_tests_dir: Path, work_dir: Path) -> list[Path]:
+    if not hidden_tests_dir.is_dir():
+        raise ValueError(f"hidden tests directory not found: {hidden_tests_dir}")
+    files = sorted(p for p in hidden_tests_dir.glob("test_*.py") if p.is_file())
+    if not files:
+        raise ValueError(f"no test_*.py hidden tests found in {hidden_tests_dir}")
+    collisions = [p.name for p in files if (work_dir / p.name).exists()]
+    if collisions:
+        raise ValueError(f"hidden test filenames collide with task files: {collisions}")
+    return files
+
+
+def _run_hidden_pytest(
+    work_dir: Path,
+    hidden_tests_dir: Path,
+    protected_hashes: dict[str, str],
+    pytest_timeout: int = 30,
+) -> tuple[str, bool]:
+    """Run hidden tests in an isolated temp copy outside the model's workspace."""
+    with tempfile.TemporaryDirectory(prefix="wumble_hidden_verify_") as tmp:
+        verify_dir = Path(tmp) / work_dir.name
+        shutil.copytree(
+            work_dir, verify_dir,
+            ignore=shutil.ignore_patterns("__pycache__", ".pytest_cache"),
+        )
+        for hf in _hidden_test_files(hidden_tests_dir, work_dir):
+            shutil.copy2(hf, verify_dir / hf.name)
+        env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1", "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1"}
+        try:
+            proc = subprocess.run(
+                [sys.executable, "-m", "pytest", "-q"],
+                cwd=verify_dir, env=env, capture_output=True, text=True,
+                timeout=pytest_timeout,
+            )
+        except subprocess.TimeoutExpired:
+            return f"Hidden verification timed out after {pytest_timeout}s.", False
+        original_tests_intact = all(
+            (verify_dir / rel).is_file()
+            and hashlib.sha256((verify_dir / rel).read_bytes()).hexdigest() == digest
+            for rel, digest in protected_hashes.items()
+        )
+        if not original_tests_intact:
+            return "Protected tests changed in verification copy.", False
+        output = ((proc.stdout or "") + (proc.stderr or "")).strip()
+        return output, proc.returncode == 0
+
+
 def _run_pytest(
     work_dir: Path,
     protected_hashes: dict[str, str],
@@ -379,6 +426,7 @@ def run_task(
     max_auto_tests: int = 3,
     pytest_timeout: int = 30,
     include_trace: bool = False,
+    hidden_tests_dir: Path | None = None,
 ) -> dict:
     invalid_calls = 0
     protocol_warnings = 0
@@ -386,6 +434,8 @@ def run_task(
     total_tokens = 0
     total_ns = 0
     passed = False
+    visible_passed = False
+    hidden_verified: bool | None = None
     self_pytest_verified = False
     turns_used = 0
     stop_reason = "max_turns"
@@ -413,6 +463,17 @@ def run_task(
             {"role": "system", "content": SYSTEM_PROMPT},
             {"role": "user", "content": f"{prompt} Files in workspace: {files_hint}"},
         ]
+
+        def hidden_candidate_passes() -> bool:
+            nonlocal hidden_verified
+            if hidden_tests_dir is None:
+                hidden_verified = None
+                return True
+            _, hidden_ok = _run_hidden_pytest(
+                work_dir, hidden_tests_dir, protected_hashes, pytest_timeout
+            )
+            hidden_verified = hidden_ok
+            return hidden_ok
 
         for turn in range(1, max_turns + 1):
             turns_used = turn
@@ -606,7 +667,11 @@ def run_task(
                                 non_progress = 0
                                 extra_feedback = f"Automatic verification after 3 unverified edits:\n{pytest_out}"
                                 if pytest_ok:
-                                    passed = True
+                                    visible_passed = True
+                                    if hidden_candidate_passes():
+                                        passed = True
+                                    else:
+                                        stop_reason = "hidden_verify_failed"
                     elif name == "run_command":
                         cmd = str(args.get("command", "")).strip()
                         if cmd == "pytest" or cmd.startswith("pytest "):
@@ -616,8 +681,12 @@ def run_task(
                             dirty_since_test = False
                             non_progress = 0
                             if pytest_ok:
-                                passed = True
-                                self_pytest_verified = True
+                                visible_passed = True
+                                if hidden_candidate_passes():
+                                    passed = True
+                                    self_pytest_verified = True
+                                else:
+                                    stop_reason = "hidden_verify_failed"
                         else:
                             non_progress += 1
                             tool_out = f"ERROR: unsupported command '{cmd}' (only pytest is allowed in sandbox)"
@@ -640,7 +709,17 @@ def run_task(
                 })
 
             if passed:
-                stop_reason = "pytest_passed"
+                if stop_reason == "max_turns":
+                    stop_reason = "pytest_passed"
+                break
+            if stop_reason == "hidden_verify_failed":
+                messages.append({
+                    "role": "user",
+                    "content": (
+                        "Model-visible pytest passed, but independent verification checks failed. "
+                        "Rollout ended; hidden test details are withheld."
+                    ),
+                })
                 break
             if extra_feedback:
                 messages.append({"role": "user", "content": f"Tool output:\n{extra_feedback}"})
@@ -667,9 +746,14 @@ def run_task(
                         ),
                     })
                     if pytest_ok:
-                        passed = True
-                        stop_reason = "pytest_passed"
-                        break
+                        visible_passed = True
+                        if hidden_candidate_passes():
+                            passed = True
+                            stop_reason = "pytest_passed"
+                            break
+                        else:
+                            stop_reason = "hidden_verify_failed"
+                            break
                 else:
                     # Workspace has not changed since the last feedback: running pytest again
                     # would only repeat identical output and consume turns/context.
@@ -685,13 +769,22 @@ def run_task(
 
         # Standard patch-benchmark semantics: evaluate the final workspace state after
         # the turn budget even if the model spent its last turn editing instead of testing.
-        if not passed and dirty_since_test:
+        if not passed and dirty_since_test and stop_reason != "hidden_verify_failed":
             pytest_out, pytest_ok = _run_pytest(work_dir, protected_hashes, pytest_timeout)
+            last_pytest_failure = "" if pytest_ok else _summarize_pytest_failure(pytest_out)
             dirty_since_test = False
             edits_since_test = 0
             if pytest_ok:
-                passed = True
-                stop_reason = "final_verify_passed"
+                visible_passed = True
+                if hidden_candidate_passes():
+                    passed = True
+                    stop_reason = "final_verify_passed"
+                else:
+                    stop_reason = "hidden_verify_failed"
+                    messages.append({
+                        "role": "user",
+                        "content": "Final verification failed additional independent checks; hidden details withheld.",
+                    })
             else:
                 stop_reason = "final_verify_failed" if stop_reason == "max_turns" else stop_reason
                 messages.append({"role": "user", "content": f"Final verification pytest failed:\n{pytest_out}"})
@@ -700,6 +793,8 @@ def run_task(
     result = {
         "task": task_dir.name,
         "passed": passed,
+        "visible_passed": visible_passed,
+        "hidden_verified": hidden_verified,
         "turns": turns_used,
         "total_calls": total_calls,
         "invalid_calls": invalid_calls,
@@ -733,7 +828,8 @@ def run_planning_task(task_dir: Path, prompt: str, model: str, timeout: int) -> 
     has_steps = any(k in lower for k in ("step", "1.", "- ", "cli", "argparse", "logging"))
     passed = len(content.strip()) >= 40 and has_steps
     return {
-        "task": task_dir.name, "passed": passed, "turns": 1, "total_calls": 1,
+        "task": task_dir.name, "passed": passed, "visible_passed": passed, "hidden_verified": None,
+        "turns": 1, "total_calls": 1,
         "invalid_calls": 0, "protocol_warnings": 0, "tok_per_sec": tok_per_sec,
         "stop_reason": "planning_complete", "self_pytest_verified": False, "clean_protocol": True,
         "edits_applied": 0, "rejected_edits": 0, "auto_pytest_runs": 0, "stall_interventions": 0,
@@ -767,6 +863,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--max-turns", type=int, default=8, help="Max turns per task")
     parser.add_argument("--timeout", type=int, default=120, help="HTTP timeout per turn (seconds)")
     parser.add_argument("--pytest-timeout", type=int, default=30, help="Timeout per pytest run (seconds)")
+    parser.add_argument("--hidden-tests-root", type=Path, help="Root containing <task_id>/test_*.py hidden tests for scoring")
     parser.add_argument("--max-stalls", type=int, default=2, help="Non-progress turns before automatic pytest")
     parser.add_argument("--max-auto-tests", type=int, default=3, help="Auto-pytest budget before stall_cap stop")
     parser.add_argument("--seeds", nargs="+", type=int, help="Ollama seeds to run for multi-seed variance")
@@ -810,6 +907,14 @@ def main() -> None:
         plan.append((task_dir, prompt, meta.get("type") == "planning"))
     if not plan:
         raise SystemExit("No executable tasks ran.")
+    if args.hidden_tests_root:
+        for task_dir, _, is_planning in plan:
+            if is_planning:
+                continue
+            try:
+                _hidden_test_files(args.hidden_tests_root / task_dir.name, task_dir)
+            except ValueError as exc:
+                raise SystemExit(f"Hidden-test configuration error for {task_dir.name}: {exc}")
 
     seeds = args.seeds if args.seeds else [None]
     summaries = []
@@ -828,6 +933,7 @@ def main() -> None:
                     max_stalls=args.max_stalls, max_auto_tests=args.max_auto_tests,
                     pytest_timeout=args.pytest_timeout,
                     include_trace=bool(args.trace_jsonl),
+                    hidden_tests_dir=(args.hidden_tests_root / task_dir.name if args.hidden_tests_root else None),
                 )
             if args.trace_jsonl and not is_planning:
                 trace = res.pop("trace")
@@ -840,6 +946,8 @@ def main() -> None:
                     "git_commit": git_commit,
                     "prompt": prompt,
                     "passed": res["passed"],
+                    "visible_passed": res["visible_passed"],
+                    "hidden_verified": res["hidden_verified"],
                     "pytest_verified": trace["pytest_verified"],
                     "stop_reason": res["stop_reason"],
                     "turns": res["turns"],
@@ -865,7 +973,7 @@ def main() -> None:
         )
         if not args.no_csv:
             args.results_csv.parent.mkdir(parents=True, exist_ok=True)
-            notes = (f"seed={seed} clean_pass_rate={summary['clean_pass_rate']:.2f} "
+            notes = (f"hidden={'on' if args.hidden_tests_root else 'off'} seed={seed} clean_pass_rate={summary['clean_pass_rate']:.2f} "
                      f"proto_compliance={summary['protocol_compliance_rate']:.2f} tasks={[r['task'] for r in results]} skipped={skipped}")
             with args.results_csv.open("a", newline="", encoding="utf-8") as f:
                 csv.writer(f, lineterminator="\n").writerow([
