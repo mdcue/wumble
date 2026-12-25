@@ -167,7 +167,15 @@ def build_sft_record(
         return None, "not_pytest_verified"
     if clean_only and _has_bad_turns(trace):
         return None, "contains_rejected_or_protocol_deviations"
-    if trace.get("stop_reason") != "pytest_passed" or not _model_ran_passing_pytest(trace):
+    stop_reason = trace.get("stop_reason")
+    is_finish_verified = (
+        stop_reason == "finish_passed"
+        and trace.get("self_pytest_verified") is True
+        and bool(trace.get("turn_details"))
+        and (trace["turn_details"][-1].get("call") or {}).get("name") == "finish"
+    )
+    is_pytest_terminal = stop_reason == "pytest_passed" and _model_ran_passing_pytest(trace)
+    if not (is_finish_verified or is_pytest_terminal):
         return None, "not_model_pytest_verified"
     messages, reason = _canonical_sft_messages(trace)
     if messages is None:
