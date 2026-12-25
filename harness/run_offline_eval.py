@@ -58,6 +58,30 @@ TOOL_JSON_SCHEMA: dict = {
     "additionalProperties": False,
 }
 
+# Opt-in agent scaffold v2 (--agent-v2): preloaded source context + explicit finish
+# tool + prompt-level edge-case audit before stopping on visible pytest.
+SYSTEM_PROMPT_AGENT_V2 = (
+    "You are Wumble. Reply with ONLY ONE JSON tool call per turn: "
+    '{"name":"edit_file","arguments":{"path":"<source.py>","old":"...","new":"..."}}, '
+    '{"name":"read_file","arguments":{"path":"<file>"}}, '
+    '{"name":"list_files","arguments":{}}, '
+    '{"name":"run_command","arguments":{"command":"pytest"}}, '
+    'or {"name":"finish","arguments":{}}. '
+    "Rules: file contents included in the user message are ALREADY read; do not re-read them while unchanged. "
+    "Copy 'old' verbatim from current file content and use 'old' as existing code, 'new' as fixed code. "
+    "Make the smallest line/block edit; NEVER rename function or parameter names, NEVER assume a list input is a string "
+    "(do not call .split() on a parameter whose type you have not verified), never edit test_*.py, and never append "
+    "__main__ test blocks to source files. Run pytest after editing. When visible pytest passes, check the explicit "
+    "requirements and edge cases in the task prompt; edit and re-run pytest only if a stated requirement is unmet, "
+    "then call finish."
+)
+
+TOOL_JSON_SCHEMA_AGENT_V2: dict = json.loads(json.dumps(TOOL_JSON_SCHEMA))
+TOOL_JSON_SCHEMA_AGENT_V2["properties"]["name"]["enum"] = [
+    "list_files", "read_file", "edit_file", "run_command", "finish",
+]
+TOOL_JSON_SCHEMA_AGENT_V2["properties"]["arguments"]["additionalProperties"] = False
+
 # Metadata from the most recent real chat() HTTP response; reset before each call so
 # scripted/mocked chat() functions never leak stale metadata.
 LAST_CHAT_METADATA: dict = {}
@@ -483,6 +507,25 @@ def _search_text(work_dir: Path, args: dict, max_results: int = 60) -> tuple[str
     return ("\n".join(matches) if matches else f"No matches for {query!r}."), True
 
 
+def _preload_source_context(work_dir: Path, max_chars: int = 6000) -> tuple[str, list[str]]:
+    """Return concatenated small source files and their normalized relative paths."""
+    chunks: list[str] = []
+    rels: list[str] = []
+    used = 0
+    for rel in _editable_source_files(work_dir):
+        try:
+            src = (work_dir / rel).read_text(encoding="utf-8-sig").replace("\r\n", "\n")
+        except OSError:
+            continue
+        section = f"=== {rel} ===\n{src}"
+        if used + len(section) + 2 > max(0, max_chars):
+            continue
+        chunks.append(section)
+        rels.append(rel)
+        used += len(section) + 2
+    return "\n\n".join(chunks), rels
+
+
 def run_task(
     task_dir: Path,
     prompt: str,
@@ -500,6 +543,9 @@ def run_task(
     include_trace: bool = False,
     hidden_tests_dir: Path | None = None,
     response_format: dict | str | None = None,
+    agent_v2: bool = False,
+    agent_v2_preload_chars: int = 6000,
+    agent_v2_audit_turns: int = 3,
 ) -> dict:
     invalid_calls = 0
     protocol_warnings = 0
@@ -520,6 +566,8 @@ def run_task(
     stall_interventions = 0
     non_progress = 0
     last_pytest_failure = ""
+    model_pytest_clean = False
+    first_visible_pass_turn: int | None = None
     seen_missing_reads: set[str] = set()
     seen_reads: set[str] = set()
     recent_calls: list[str] = []
@@ -534,10 +582,24 @@ def run_task(
         protected_hashes = _protected_test_hashes(work_dir)
         available_files = list_workspace_files(work_dir)
         files_hint = ", ".join(available_files)
-        messages = [
-            {"role": "system", "content": SYSTEM_PROMPT},
-            {"role": "user", "content": f"{prompt} Files in workspace: {files_hint}"},
-        ]
+        if agent_v2:
+            preloaded_text, preloaded_rels = _preload_source_context(work_dir, agent_v2_preload_chars)
+            seen_reads.update(preloaded_rels)
+            user_prompt = f"{prompt}\n\nFiles in workspace: {files_hint}"
+            if preloaded_text:
+                user_prompt += (
+                    "\n\nCurrent source file contents (already read; use verbatim 'old' from here):\n"
+                    + preloaded_text
+                )
+            messages = [
+                {"role": "system", "content": SYSTEM_PROMPT_AGENT_V2},
+                {"role": "user", "content": user_prompt},
+            ]
+        else:
+            messages = [
+                {"role": "system", "content": SYSTEM_PROMPT},
+                {"role": "user", "content": f"{prompt} Files in workspace: {files_hint}"},
+            ]
 
         def hidden_candidate_passes() -> bool:
             nonlocal hidden_verified
@@ -593,6 +655,20 @@ def run_task(
             extra_feedback: str | None = None
             tool_out = ""
             protocol_note = ""
+            pending_feedback: list[str] = []
+
+            def queue_feedback(chunk: str) -> None:
+                if chunk:
+                    pending_feedback.append(chunk)
+
+            def flush_feedback() -> None:
+                nonlocal pending_feedback
+                if pending_feedback:
+                    merged = "\n\n".join(c for c in pending_feedback if c)
+                    if merged:
+                        messages.append({"role": "user", "content": merged})
+                    pending_feedback = []
+
             if call is not None and parse_note != "ok":
                 protocol_warnings += 1
                 protocol_note = (
@@ -605,7 +681,7 @@ def run_task(
                 non_progress += 1
                 tool_out = request_error or "Invalid JSON. Output only one valid tool call."
                 logging.warning("[%s] Turn %d: %s -> %r", task_dir.name, turn, ("request error" if request_error else "invalid JSON"), (request_error or content)[:200])
-                messages.append({"role": "user", "content": tool_out})
+                queue_feedback(tool_out)
             else:
                 name = call.get("name")
                 args = call.get("arguments")
@@ -614,7 +690,7 @@ def run_task(
                     invalid_calls += 1
                     non_progress += 1
                     tool_out = "ERROR: arguments must be a JSON object"
-                    messages.append({"role": "user", "content": f"Tool output:\n{tool_out}"})
+                    queue_feedback(f"Tool output:\n{tool_out}")
                 else:
                     call_sig = f"{name}:{json.dumps(args, sort_keys=True, default=str)}"
                     recent_calls.append(call_sig)
@@ -653,6 +729,7 @@ def run_task(
                             target, norm_path = resolved
                             tool_out = target.read_text(encoding="utf-8-sig").replace("\r\n", "\n")
                             seen_reads.add(norm_path)
+                            non_progress = 0
                     elif name in ("edit_file", "write_file"):
                         rel_path = str(args.get("path", ""))
                         resolved = _resolve_workspace_path(work_dir, rel_path)
@@ -761,6 +838,7 @@ def run_task(
                             edits_applied += 1
                             edits_since_test += 1
                             dirty_since_test = True
+                            model_pytest_clean = False
                             non_progress = 0
                             if edits_since_test >= 3:
                                 pytest_out, pytest_ok = _run_pytest(work_dir, protected_hashes, pytest_timeout)
@@ -768,10 +846,12 @@ def run_task(
                                 edits_since_test = 0
                                 dirty_since_test = False
                                 non_progress = 0
-                                extra_feedback = f"Automatic verification after 3 unverified edits:\n{pytest_out}"
+                                extra_feedback = f"Automatic verification after 3 unverified edits (diagnostic only):\n{pytest_out}"
                                 if pytest_ok:
                                     visible_passed = True
-                                    if hidden_candidate_passes():
+                                    if agent_v2:
+                                        tool_out += "\n(Note: automatic diagnostic pytest also passed, but only your own run_command pytest plus finish completes verification.)"
+                                    elif hidden_candidate_passes():
                                         passed = True
                                     else:
                                         stop_reason = "hidden_verify_failed"
@@ -785,7 +865,17 @@ def run_task(
                             non_progress = 0
                             if pytest_ok:
                                 visible_passed = True
-                                if hidden_candidate_passes():
+                                if agent_v2:
+                                    model_pytest_clean = True
+                                    if first_visible_pass_turn is None:
+                                        first_visible_pass_turn = turn
+                                    tool_out += (
+                                        "\nVisible pytest PASSED. Do not make speculative edits to passing code. "
+                                        "Audit the explicit task prompt for stated requirements and edge cases "
+                                        "(parameter types/signatures, empty/zero/negative/oversized inputs). "
+                                        "If all are met, call finish NOW; otherwise make one minimal edit and run pytest again."
+                                    )
+                                elif hidden_candidate_passes():
                                     passed = True
                                     self_pytest_verified = True
                                 else:
@@ -793,12 +883,31 @@ def run_task(
                         else:
                             non_progress += 1
                             tool_out = f"ERROR: unsupported command '{cmd}' (only pytest is allowed in sandbox)"
+                    elif name == "finish" and agent_v2:
+                        pytest_out, pytest_ok = _run_pytest(work_dir, protected_hashes, pytest_timeout)
+                        last_pytest_failure = "" if pytest_ok else _summarize_pytest_failure(pytest_out)
+                        dirty_since_test = False
+                        if not pytest_ok:
+                            non_progress += 1
+                            tool_out = (
+                                "ERROR: finish rejected — visible pytest is still failing. "
+                                "Fix the failure and run pytest yourself before calling finish.\n"
+                                + last_pytest_failure
+                            )
+                        else:
+                            visible_passed = True
+                            hidden_ok = hidden_candidate_passes()
+                            passed = bool(hidden_ok)
+                            stop_reason = "finish_passed" if passed else "finish_failed"
+                            tool_out = "Finish recorded."
                     else:
                         invalid_calls += 1
                         non_progress += 1
                         tool_out = f"ERROR: unknown tool {name}"
 
-                    messages.append({"role": "user", "content": f"Tool output:\n{tool_out}{protocol_note}"})
+                    queue_feedback(f"Tool output:\n{tool_out}{protocol_note}")
+
+            flush_feedback()
 
             if include_trace:
                 turn_details.append({
@@ -813,26 +922,31 @@ def run_task(
                     "prompt_tokens": int(LAST_CHAT_METADATA.get("prompt_eval_count") or 0),
                 })
 
-            if passed:
-                if stop_reason == "max_turns":
-                    stop_reason = "pytest_passed"
+            if agent_v2 and stop_reason in ("finish_passed", "finish_failed"):
                 break
-            if stop_reason == "hidden_verify_failed":
-                messages.append({
-                    "role": "user",
-                    "content": (
-                        "Model-visible pytest passed, but independent verification checks failed. "
-                        "Rollout ended; hidden test details are withheld."
-                    ),
-                })
-                break
+            if not agent_v2:
+                if passed:
+                    if stop_reason == "max_turns":
+                        stop_reason = "pytest_passed"
+                    break
+                if stop_reason == "hidden_verify_failed":
+                    messages.append({
+                        "role": "user",
+                        "content": (
+                            "Model-visible pytest passed, but independent verification checks failed. "
+                            "Rollout ended; hidden test details are withheld."
+                        ),
+                    })
+                    break
             if extra_feedback:
-                messages.append({"role": "user", "content": f"Tool output:\n{extra_feedback}"})
+                queue_feedback(f"Tool output:\n{extra_feedback}")
 
+            stop_after_stall = False
             if non_progress >= max(1, max_stalls):
                 if stall_interventions >= max(0, max_auto_tests):
                     stop_reason = "stall_cap"
-                    messages.append({"role": "user", "content": "STALL LIMIT REACHED: repeated rejected or non-progress actions after recovery feedback."})
+                    queue_feedback("STALL LIMIT REACHED: repeated rejected or non-progress actions after recovery feedback.")
+                    flush_feedback()
                     break
                 stall_interventions += 1
                 non_progress = 0
@@ -842,39 +956,67 @@ def run_task(
                     auto_pytest_runs += 1
                     edits_since_test = 0
                     dirty_since_test = False
-                    messages.append({
-                        "role": "user",
-                        "content": (
-                            "Tool output (automatic pytest after edits with stalled follow-up):\n"
-                            f"{pytest_out}\n"
-                            "Do NOT repeat rejected patches. Read the target source file, make a minimal edit that fixes the failing assertion, then call run_command pytest."
-                        ),
-                    })
+                    queue_feedback(
+                        "Tool output (automatic pytest after edits with stalled follow-up):\n"
+                        f"{pytest_out}\n"
+                        "Do NOT repeat rejected patches. Read the target source file, make a minimal edit that fixes the failing assertion, then call run_command pytest."
+                    )
                     if pytest_ok:
                         visible_passed = True
-                        if hidden_candidate_passes():
+                        if agent_v2:
+                            if first_visible_pass_turn is None:
+                                first_visible_pass_turn = turn
+                        elif hidden_candidate_passes():
                             passed = True
                             stop_reason = "pytest_passed"
-                            break
+                            stop_after_stall = True
                         else:
                             stop_reason = "hidden_verify_failed"
-                            break
+                            stop_after_stall = True
                 else:
                     # Workspace has not changed since the last feedback: running pytest again
                     # would only repeat identical output and consume turns/context.
-                    messages.append({
-                        "role": "user",
-                        "content": (
-                            "STALL FEEDBACK: recent actions were rejected and the file on disk has NOT changed. "
-                            "Do not retry the same patch. If you have not read the target file recently, call read_file on it. "
-                            "Then copy ONE exact current line (or a minimal unique block) from the tool output as 'old', "
-                            "and put the corrected code in 'new' (old is current code, new is fixed code)."
-                        ),
-                    })
+                    queue_feedback(
+                        "STALL FEEDBACK: recent actions were rejected and the file on disk has NOT changed. "
+                        "Do not retry the same patch. If you have not read the target file recently, call read_file on it. "
+                        "Then copy ONE exact current line (or a minimal unique block) from the tool output as 'old', "
+                        "and put the corrected code in 'new' (old is current code, new is fixed code)."
+                    )
+            flush_feedback()
+            if stop_after_stall:
+                break
+            if (
+                agent_v2
+                and visible_passed
+                and first_visible_pass_turn is not None
+                and (turn - first_visible_pass_turn) >= max(1, agent_v2_audit_turns)
+            ):
+                stop_reason = "audit_budget_exhausted"
+                break
 
         # Standard patch-benchmark semantics: evaluate the final workspace state after
         # the turn budget even if the model spent its last turn editing instead of testing.
-        if not passed and dirty_since_test and stop_reason != "hidden_verify_failed":
+        if agent_v2 and stop_reason not in ("finish_passed", "finish_failed"):
+            if dirty_since_test or not visible_passed:
+                pytest_out, pytest_ok = _run_pytest(work_dir, protected_hashes, pytest_timeout)
+                last_pytest_failure = "" if pytest_ok else _summarize_pytest_failure(pytest_out)
+                dirty_since_test = False
+                edits_since_test = 0
+            else:
+                pytest_out, pytest_ok = "", True
+            if pytest_ok:
+                visible_passed = True
+                hidden_ok = hidden_candidate_passes()
+                passed = bool(hidden_ok)
+                if stop_reason != "stall_cap":
+                    stop_reason = "final_verify_passed" if passed else "finish_failed"
+            else:
+                visible_passed = False
+                hidden_verified = False if hidden_tests_dir is not None else None
+                passed = False
+                if stop_reason != "stall_cap":
+                    stop_reason = "final_verify_failed"
+        elif not agent_v2 and not passed and dirty_since_test and stop_reason != "hidden_verify_failed":
             pytest_out, pytest_ok = _run_pytest(work_dir, protected_hashes, pytest_timeout)
             last_pytest_failure = "" if pytest_ok else _summarize_pytest_failure(pytest_out)
             dirty_since_test = False
@@ -895,6 +1037,7 @@ def run_task(
                 messages.append({"role": "user", "content": f"Final verification pytest failed:\n{pytest_out}"})
 
     tok_per_sec = (total_tokens / (total_ns / 1e9)) if total_ns > 0 else 0.0
+    effective_self_pytest = bool(model_pytest_clean) if agent_v2 else bool(self_pytest_verified)
     result = {
         "task": task_dir.name,
         "passed": passed,
@@ -906,7 +1049,8 @@ def run_task(
         "protocol_warnings": protocol_warnings,
         "tok_per_sec": tok_per_sec,
         "stop_reason": stop_reason,
-        "self_pytest_verified": self_pytest_verified,
+        "self_pytest_verified": effective_self_pytest,
+        "agent_v2": bool(agent_v2),
         "request_errors": request_errors,
         "wall_seconds": round(time.monotonic() - wall_start, 4),
         "clean_protocol": invalid_calls == 0 and protocol_warnings == 0,
@@ -917,8 +1061,8 @@ def run_task(
     }
     if include_trace:
         result["trace"] = {
-            "pytest_verified": bool(self_pytest_verified),
-            "self_pytest_verified": bool(self_pytest_verified),
+            "pytest_verified": effective_self_pytest,
+            "self_pytest_verified": effective_self_pytest,
             "visible_passed": bool(visible_passed),
             "messages": messages,
             "turn_details": turn_details,
@@ -989,6 +1133,9 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--trace-jsonl", type=Path, help="Optional rich conversation/turn trace JSONL for SFT/DPO")
     parser.add_argument("--no-csv", action="store_true", help="Skip appending to results.csv")
     parser.add_argument("--json-schema", action="store_true", help="Constrain Ollama outputs with the tool JSON schema (format field)")
+    parser.add_argument("--agent-v2", action="store_true", help="Opt-in scaffold v2: preload small source files, no premature hidden-test stop, explicit finish tool")
+    parser.add_argument("--agent-v2-preload-chars", type=int, default=6000, help="Max total chars of source files preloaded under --agent-v2")
+    parser.add_argument("--agent-v2-audit-turns", type=int, default=3, help="Max extra turns after first visible pytest pass before final verification")
     parser.add_argument("--allow-append", action="store_true", help="Explicitly allow appending to existing --log-jsonl/--trace-jsonl files")
     return parser.parse_args()
 
@@ -1057,7 +1204,13 @@ def main() -> None:
                     pytest_timeout=args.pytest_timeout,
                     include_trace=bool(args.trace_jsonl),
                     hidden_tests_dir=(args.hidden_tests_root / task_dir.name if args.hidden_tests_root else None),
-                    response_format=(TOOL_JSON_SCHEMA if args.json_schema else None),
+                    response_format=(
+                        (TOOL_JSON_SCHEMA_AGENT_V2 if args.agent_v2 else TOOL_JSON_SCHEMA)
+                        if args.json_schema else None
+                    ),
+                    agent_v2=args.agent_v2,
+                    agent_v2_preload_chars=args.agent_v2_preload_chars,
+                    agent_v2_audit_turns=args.agent_v2_audit_turns,
                 )
             if args.trace_jsonl and not is_planning:
                 trace = res.pop("trace")
@@ -1070,6 +1223,7 @@ def main() -> None:
                     "git_commit": git_commit,
                     "git_dirty": git_dirty,
                     "json_schema": bool(args.json_schema),
+                    "agent_v2": bool(args.agent_v2),
                     "prompt": prompt,
                     "passed": res["passed"],
                     "self_pytest_verified": res["self_pytest_verified"],
@@ -1093,7 +1247,7 @@ def main() -> None:
 
         summary = _summarize(results)
         summaries.append(summary["pass_rate"])
-        all_records.extend({"date": date.today().isoformat(), "model": args.model, "git_commit": git_commit, "git_dirty": git_dirty, "json_schema": bool(args.json_schema), **r} for r in results)
+        all_records.extend({"date": date.today().isoformat(), "model": args.model, "git_commit": git_commit, "git_dirty": git_dirty, "json_schema": bool(args.json_schema), "agent_v2": bool(args.agent_v2), **r} for r in results)
         print(
             f"Summary (seed={seed}, {len(results)} tasks, skipped={skipped}): "
             f"pass_rate={summary['pass_rate']:.2f} clean_pass_rate={summary['clean_pass_rate']:.2f} "
