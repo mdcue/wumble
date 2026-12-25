@@ -112,13 +112,22 @@ def chat(
     timeout: int = 120,
     seed: int | None = None,
     temperature: float | None = None,
+    num_ctx: int | None = None,
+    num_predict: int | None = None,
+    keep_alive: str | None = None,
 ) -> tuple[str, int, int]:
     payload: dict = {"model": model, "stream": False, "messages": messages}
+    if keep_alive:
+        payload["keep_alive"] = keep_alive
     options: dict = {}
     if seed is not None:
         options["seed"] = seed
     if temperature is not None:
         options["temperature"] = temperature
+    if num_ctx is not None:
+        options["num_ctx"] = num_ctx
+    if num_predict is not None:
+        options["num_predict"] = num_predict
     if options:
         payload["options"] = options
     req = request.Request(
@@ -422,6 +431,9 @@ def run_task(
     timeout: int,
     seed: int | None = None,
     temperature: float | None = None,
+    num_ctx: int | None = None,
+    num_predict: int | None = None,
+    keep_alive: str | None = None,
     max_stalls: int = 2,
     max_auto_tests: int = 3,
     pytest_timeout: int = 30,
@@ -483,6 +495,9 @@ def run_task(
                 timeout=timeout,
                 seed=seed,
                 temperature=temperature,
+                num_ctx=num_ctx,
+                num_predict=num_predict,
+                keep_alive=keep_alive,
             )
             total_tokens += eval_count
             total_ns += eval_duration
@@ -822,7 +837,7 @@ def run_planning_task(task_dir: Path, prompt: str, model: str, timeout: int) -> 
         {"role": "system", "content": "You are Wumble. Give a concise, concrete engineering plan with exact files and steps."},
         {"role": "user", "content": prompt},
     ]
-    content, eval_count, eval_duration = chat(messages, model=model, timeout=timeout)
+    content, eval_count, eval_duration = chat(messages, model=model, timeout=timeout, num_ctx=4096, num_predict=1024)
     tok_per_sec = (eval_count / (eval_duration / 1e9)) if eval_duration > 0 else 0.0
     lower = content.lower()
     has_steps = any(k in lower for k in ("step", "1.", "- ", "cli", "argparse", "logging"))
@@ -866,6 +881,9 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--hidden-tests-root", type=Path, help="Root containing <task_id>/test_*.py hidden tests for scoring")
     parser.add_argument("--max-stalls", type=int, default=2, help="Non-progress turns before automatic pytest")
     parser.add_argument("--max-auto-tests", type=int, default=3, help="Auto-pytest budget before stall_cap stop")
+    parser.add_argument("--num-ctx", type=int, default=None, help="Ollama num_ctx override")
+    parser.add_argument("--num-predict", type=int, default=None, help="Ollama num_predict cap per turn")
+    parser.add_argument("--keep-alive", type=str, default=None, help="Ollama keep_alive duration (e.g. 10m)")
     parser.add_argument("--seeds", nargs="+", type=int, help="Ollama seeds to run for multi-seed variance")
     parser.add_argument("--temperature", type=float, help="Override model temperature (omit to inherit Modelfile)")
     parser.add_argument("--tasks-root", type=Path, default=DEFAULT_TASKS_ROOT)
@@ -930,6 +948,7 @@ def main() -> None:
                 res = run_task(
                     task_dir, prompt=prompt, model=args.model, max_turns=args.max_turns,
                     timeout=args.timeout, seed=seed, temperature=args.temperature,
+                    num_ctx=args.num_ctx, num_predict=args.num_predict, keep_alive=args.keep_alive,
                     max_stalls=args.max_stalls, max_auto_tests=args.max_auto_tests,
                     pytest_timeout=args.pytest_timeout,
                     include_trace=bool(args.trace_jsonl),
