@@ -1,5 +1,6 @@
 import argparse
 import csv
+import difflib
 import fnmatch
 import hashlib
 import json
@@ -33,26 +34,76 @@ SYSTEM_PROMPT = (
 )
 
 
-def extract_tool_call(text: str) -> dict | None:
-    cleaned = text.strip()
-    match = re.search(r"<tool_call>\s*(\{.*?\})\s*</tool_call>", cleaned, re.S)
-    if match:
-        raw = match.group(1)
-    else:
-        fence = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", cleaned, re.S)
-        raw = fence.group(1) if fence else cleaned
-    try:
-        obj = json.loads(raw)
-    except json.JSONDecodeError:
-        return None
+def _normalize_tool_object(obj: object) -> dict | None:
     if not isinstance(obj, dict):
         return None
-    if "name" in obj and "arguments" in obj:
-        return obj
+    if "name" in obj:
+        args = obj.get("arguments")
+        return {"name": obj["name"], "arguments": {} if args is None else args}
     fn = obj.get("function")
-    if isinstance(fn, dict) and "name" in fn and "arguments" in fn:
-        return {"name": fn["name"], "arguments": fn["arguments"]}
+    if isinstance(fn, dict) and "name" in fn:
+        args = fn.get("arguments")
+        return {"name": fn["name"], "arguments": {} if args is None else args}
     return None
+
+
+def extract_tool_response(text: str) -> tuple[dict | None, str]:
+    """Extract the first complete tool call plus a protocol note.
+
+    Tolerates an omitted arguments field, trailing extra braces, or comma-separated
+    multiple calls. Only the FIRST call is ever returned for execution; multi-call
+    tails are never executed blindly because later edits need prior tool output.
+    """
+    cleaned = text.strip()
+    tag = re.search(r"<tool_call>(.*?)</tool_call>", cleaned, re.S)
+    fence = re.search(r"```(?:json)?\s*(.*?)```", cleaned, re.S)
+    candidate = tag.group(1) if tag else (fence.group(1) if fence else cleaned)
+
+    decoder = json.JSONDecoder()
+    decoded: list[tuple[int, int, dict]] = []
+    pos = 0
+    while pos < len(candidate):
+        start = candidate.find("{", pos)
+        if start < 0:
+            break
+        try:
+            obj, rel_end = decoder.raw_decode(candidate[start:])
+        except json.JSONDecodeError:
+            pos = start + 1
+            continue
+        call = _normalize_tool_object(obj)
+        end = start + rel_end
+        if call is not None:
+            decoded.append((start, end, call))
+        pos = end
+
+    if not decoded:
+        return None, ""
+    first_start, first_end, first = decoded[0]
+    if len(decoded) > 1:
+        return first, "multi_call"
+
+    raw_args_missing = False
+    # Detect missing/None arguments on the original raw object for metric transparency.
+    try:
+        raw_obj, _ = decoder.raw_decode(candidate[first_start:])
+        raw_args_missing = isinstance(raw_obj, dict) and "arguments" not in raw_obj and (
+            "name" in raw_obj or "function" in raw_obj
+        )
+    except json.JSONDecodeError:
+        pass
+    tail = candidate[first_end:].strip()
+    prefix_ok = not candidate[:first_start].strip()
+    if not prefix_ok:
+        return first, "multi_call"
+    if tail:
+        # Extra closing braces/brackets from malformed wrapping vs a second object.
+        return first, "trailing_syntax"
+    return first, ("missing_arguments" if raw_args_missing else "ok")
+
+
+def extract_tool_call(text: str) -> dict | None:
+    return extract_tool_response(text)[0]
 
 
 def chat(
@@ -170,6 +221,62 @@ def _protected_tests_intact(work_dir: Path, expected: dict[str, str]) -> bool:
     return _protected_test_hashes(work_dir) == expected
 
 
+def _compiles_python(source: str, filename: Path) -> tuple[bool, str]:
+    try:
+        compile(source, str(filename), "exec")
+        return True, ""
+    except SyntaxError as exc:
+        return False, f"{exc.msg} (line {exc.lineno})"
+
+
+def _guarded_edit_result(text: str, norm_old: str, norm_new: str, target: Path) -> tuple[str | None, str]:
+    candidate = text.replace(norm_old, norm_new, 1)
+    note = ""
+    if target.suffix.lower() == ".py":
+        ok, err = _compiles_python(candidate, target)
+        if not ok and (norm_old.endswith("\n") != norm_new.endswith("\n")):
+            # Model included a newline in old but omitted it in new (or vice versa):
+            # preserve line boundaries rather than joining two statements onto one line.
+            adjusted_new = norm_new + "\n" if norm_old.endswith("\n") else norm_new.rstrip("\n")
+            adjusted = text.replace(norm_old, adjusted_new, 1)
+            ok2, _ = _compiles_python(adjusted, target)
+            if ok2:
+                candidate = adjusted
+                ok = True
+                note = " (trailing newline normalized to preserve line break)"
+        if not ok:
+            return None, f"ERROR: edit rejected because the result is invalid Python: {err}. File left unchanged. Current content:\n{text}"
+    return candidate, note
+
+
+def _format_miss_context(text: str, norm_old: str) -> str:
+    lines = text.splitlines()
+    probes = [l for l in norm_old.splitlines() if l.strip()]
+    if not probes:
+        return "\n".join(lines[:20])
+    best_idx = 0
+    best_score = -1.0
+    for idx, line in enumerate(lines):
+        score = max((difflib.SequenceMatcher(None, line.strip(), p.strip()).ratio() for p in probes), default=0.0)
+        if score > best_score:
+            best_score = score
+            best_idx = idx
+    start = max(0, best_idx - 3)
+    end = min(len(lines), max(best_idx + 4, start + 7))
+    return "\n".join(lines[start:end])
+
+
+def _git_revision() -> str:
+    try:
+        proc = subprocess.run(
+            ["git", "rev-parse", "--short", "HEAD"],
+            cwd=REPO_ROOT, capture_output=True, text=True, timeout=5,
+        )
+        return proc.stdout.strip() if proc.returncode == 0 else "unknown"
+    except (OSError, subprocess.TimeoutExpired):
+        return "unknown"
+
+
 def _run_pytest(
     work_dir: Path,
     protected_hashes: dict[str, str],
@@ -239,16 +346,20 @@ def run_task(
     include_trace: bool = False,
 ) -> dict:
     invalid_calls = 0
+    protocol_warnings = 0
     total_calls = 0
     total_tokens = 0
     total_ns = 0
     passed = False
+    self_pytest_verified = False
     turns_used = 0
     stop_reason = "max_turns"
     edits_applied = 0
     rejected_edits = 0
     edits_since_test = 0
+    dirty_since_test = False
     auto_pytest_runs = 0
+    stall_interventions = 0
     non_progress = 0
     seen_missing_reads: set[str] = set()
     seen_reads: set[str] = set()
@@ -281,10 +392,17 @@ def run_task(
             context_before = [dict(m) for m in messages]
             messages.append({"role": "assistant", "content": content})
 
-            call = extract_tool_call(content)
+            call, parse_note = extract_tool_response(content)
             total_calls += 1
             extra_feedback: str | None = None
             tool_out = ""
+            protocol_note = ""
+            if call is not None and parse_note != "ok":
+                protocol_warnings += 1
+                protocol_note = (
+                    "\nNOTE: protocol deviation recovered (first valid tool call executed only). "
+                    "Output ONE JSON tool call per turn with an 'arguments' object, then wait for tool output."
+                )
 
             if not call:
                 invalid_calls += 1
@@ -300,6 +418,7 @@ def run_task(
                     invalid_calls += 1
                     non_progress += 1
                     tool_out = "ERROR: arguments must be a JSON object"
+                    messages.append({"role": "user", "content": f"Tool output:\n{tool_out}"})
                 else:
                     call_sig = f"{name}:{json.dumps(args, sort_keys=True, default=str)}"
                     recent_calls.append(call_sig)
@@ -336,7 +455,7 @@ def run_task(
                             non_progress += 1
                         else:
                             target, norm_path = resolved
-                            tool_out = target.read_text(encoding="utf-8").replace("\r\n", "\n")
+                            tool_out = target.read_text(encoding="utf-8-sig").replace("\r\n", "\n")
                             seen_reads.add(norm_path)
                     elif name in ("edit_file", "write_file"):
                         rel_path = str(args.get("path", ""))
@@ -346,7 +465,7 @@ def run_task(
                             tool_out = f"ERROR: invalid or missing path '{rel_path}'. Available files: {files_hint}"
                         else:
                             target, norm_path = resolved
-                            text = target.read_text(encoding="utf-8").replace("\r\n", "\n")
+                            text = target.read_text(encoding="utf-8-sig").replace("\r\n", "\n")
                             if _is_test_file(norm_path):
                                 tool_out = f"ERROR: editing test file '{rel_path}' is disallowed. Edit a source file instead: {', '.join(_editable_source_files(work_dir))}"
                             elif norm_path not in seen_reads:
@@ -358,16 +477,20 @@ def run_task(
                                 elif len(content_arg) > 200_000:
                                     tool_out = "ERROR: write_file content exceeds 200000 character limit."
                                 else:
-                                    new_text = content_arg.replace("\r\n", "\n")
+                                    new_text = content_arg.lstrip("\ufeff").replace("\r\n", "\n")
                                     patch_key = (norm_path, text, new_text)
                                     if new_text == text:
                                         tool_out = "ERROR: content is identical to the current file; no change made."
                                     elif patch_key in attempted_edit_patches:
                                         tool_out = f"ERROR: write already attempted on '{norm_path}'; run pytest or read the file again."
                                     else:
-                                        attempted_edit_patches.add(patch_key)
-                                        target.write_text(new_text, encoding="utf-8")
-                                        tool_out = f"Wrote file '{norm_path}' (full replacement). Next, run pytest via run_command."
+                                        updated, note_or_err = _guarded_edit_result(text, text, new_text, target)
+                                        if updated is None:
+                                            tool_out = note_or_err
+                                        else:
+                                            attempted_edit_patches.add(patch_key)
+                                            target.write_text(updated, encoding="utf-8")
+                                            tool_out = f"Wrote file '{norm_path}' (full replacement{note_or_err}). Next, run pytest via run_command."
                             else:
                                 old = args.get("old", "")
                                 new = args.get("new", "")
@@ -382,18 +505,42 @@ def run_task(
                                             norm_old = unescaped_old
                                             norm_new = _unescape_literals(norm_new)
                                     patch_key = (norm_path, norm_old, norm_new)
+                                    ambiguous_partial = []
+                                    if norm_old.startswith((" ", "\t")) and "\n" not in norm_old:
+                                        exact_lines = [l for l in text.splitlines() if l.rstrip() == norm_old]
+                                        if not exact_lines:
+                                            ambiguous_partial = [l for l in text.splitlines() if norm_old in l]
+
                                     if norm_old == norm_new:
                                         tool_out = "ERROR: old and new are identical; no change made."
+                                    elif ambiguous_partial:
+                                        tool_out = (
+                                            f"ERROR: indented snippet in {norm_path} is only a partial line, which risks splicing into a larger expression. "
+                                            "Copy the complete line(s) shown below as old.\n" + "\n".join(ambiguous_partial[:10])
+                                        )
                                     elif patch_key in attempted_edit_patches:
                                         tool_out = f"ERROR: patch already attempted on '{norm_path}'; try a different old/new edit or run pytest."
                                     else:
-                                        # Record before matching/writing so failed patches are deduped too.
                                         attempted_edit_patches.add(patch_key)
                                         if norm_old not in text:
-                                            tool_out = f"ERROR: old snippet not found in {norm_path}. Current content:\n{text}"
+                                            if norm_new and norm_new in text:
+                                                tool_out = (
+                                                    f"ERROR: old snippet not found, and the proposed 'new' text ALREADY exists in {norm_path}. "
+                                                    "old/new appear reversed: 'old' must be current file text and 'new' the fixed text. "
+                                                    f"Closest current lines:\n{_format_miss_context(text, norm_old)}"
+                                                )
+                                            else:
+                                                tool_out = (
+                                                    f"ERROR: old snippet not found in {norm_path}. Prefer a minimal unique snippet copied verbatim. "
+                                                    f"Closest current lines:\n{_format_miss_context(text, norm_old)}"
+                                                )
                                         else:
-                                            target.write_text(text.replace(norm_old, norm_new, 1), encoding="utf-8")
-                                            tool_out = f"Updated file '{norm_path}' (1 replacement). Next, run pytest via run_command."
+                                            updated, note_or_err = _guarded_edit_result(text, norm_old, norm_new, target)
+                                            if updated is None:
+                                                tool_out = note_or_err
+                                            else:
+                                                target.write_text(updated, encoding="utf-8")
+                                                tool_out = f"Updated file '{norm_path}' (1 replacement{note_or_err}). Next, run pytest via run_command."
 
                         if tool_out.startswith("ERROR:"):
                             rejected_edits += 1
@@ -401,10 +548,12 @@ def run_task(
                         else:
                             edits_applied += 1
                             edits_since_test += 1
+                            dirty_since_test = True
                             non_progress = 0
                             if edits_since_test >= 3:
                                 pytest_out, pytest_ok = _run_pytest(work_dir, protected_hashes, pytest_timeout)
                                 edits_since_test = 0
+                                dirty_since_test = False
                                 non_progress = 0
                                 extra_feedback = f"Automatic verification after 3 unverified edits:\n{pytest_out}"
                                 if pytest_ok:
@@ -414,9 +563,11 @@ def run_task(
                         if cmd == "pytest" or cmd.startswith("pytest "):
                             tool_out, pytest_ok = _run_pytest(work_dir, protected_hashes, pytest_timeout)
                             edits_since_test = 0
+                            dirty_since_test = False
                             non_progress = 0
                             if pytest_ok:
                                 passed = True
+                                self_pytest_verified = True
                         else:
                             non_progress += 1
                             tool_out = f"ERROR: unsupported command '{cmd}' (only pytest is allowed in sandbox)"
@@ -425,7 +576,7 @@ def run_task(
                         non_progress += 1
                         tool_out = f"ERROR: unknown tool {name}"
 
-                messages.append({"role": "user", "content": f"Tool output:\n{tool_out}"})
+                    messages.append({"role": "user", "content": f"Tool output:\n{tool_out}{protocol_note}"})
 
             if include_trace:
                 turn_details.append({
@@ -435,35 +586,64 @@ def run_task(
                     "call": call,
                     "tool_out": tool_out,
                     "rejected": bool(not call or tool_out.startswith("ERROR:")),
+                    "parse_note": parse_note,
                 })
 
             if passed:
                 stop_reason = "pytest_passed"
                 break
             if extra_feedback:
-                messages.append({"role": "user", "content": extra_feedback})
+                messages.append({"role": "user", "content": f"Tool output:\n{extra_feedback}"})
 
             if non_progress >= max(1, max_stalls):
-                if auto_pytest_runs >= max(0, max_auto_tests):
+                if stall_interventions >= max(0, max_auto_tests):
                     stop_reason = "stall_cap"
-                    messages.append({"role": "user", "content": "STALL LIMIT REACHED: repeated rejected or non-progress actions after automatic pytest feedback."})
+                    messages.append({"role": "user", "content": "STALL LIMIT REACHED: repeated rejected or non-progress actions after recovery feedback."})
                     break
-                pytest_out, pytest_ok = _run_pytest(work_dir, protected_hashes, pytest_timeout)
-                auto_pytest_runs += 1
-                edits_since_test = 0
+                stall_interventions += 1
                 non_progress = 0
-                messages.append({
-                    "role": "user",
-                    "content": (
-                        "Tool output (automatic pytest because the last edits did not advance):\n"
-                        f"{pytest_out}\n"
-                        "Do NOT repeat rejected patches. Read the target source file, make a minimal edit that fixes the failing assertion, then call run_command pytest."
-                    ),
-                })
-                if pytest_ok:
-                    passed = True
-                    stop_reason = "pytest_passed"
-                    break
+                if dirty_since_test:
+                    pytest_out, pytest_ok = _run_pytest(work_dir, protected_hashes, pytest_timeout)
+                    auto_pytest_runs += 1
+                    edits_since_test = 0
+                    dirty_since_test = False
+                    messages.append({
+                        "role": "user",
+                        "content": (
+                            "Tool output (automatic pytest after edits with stalled follow-up):\n"
+                            f"{pytest_out}\n"
+                            "Do NOT repeat rejected patches. Read the target source file, make a minimal edit that fixes the failing assertion, then call run_command pytest."
+                        ),
+                    })
+                    if pytest_ok:
+                        passed = True
+                        stop_reason = "pytest_passed"
+                        break
+                else:
+                    # Workspace has not changed since the last feedback: running pytest again
+                    # would only repeat identical output and consume turns/context.
+                    messages.append({
+                        "role": "user",
+                        "content": (
+                            "STALL FEEDBACK: recent actions were rejected and the file on disk has NOT changed. "
+                            "Do not retry the same patch. If you have not read the target file recently, call read_file on it. "
+                            "Then copy ONE exact current line (or a minimal unique block) from the tool output as 'old', "
+                            "and put the corrected code in 'new' (old is current code, new is fixed code)."
+                        ),
+                    })
+
+        # Standard patch-benchmark semantics: evaluate the final workspace state after
+        # the turn budget even if the model spent its last turn editing instead of testing.
+        if not passed and dirty_since_test:
+            pytest_out, pytest_ok = _run_pytest(work_dir, protected_hashes, pytest_timeout)
+            dirty_since_test = False
+            edits_since_test = 0
+            if pytest_ok:
+                passed = True
+                stop_reason = "final_verify_passed"
+            else:
+                stop_reason = "final_verify_failed" if stop_reason == "max_turns" else stop_reason
+                messages.append({"role": "user", "content": f"Final verification pytest failed:\n{pytest_out}"})
 
     tok_per_sec = (total_tokens / (total_ns / 1e9)) if total_ns > 0 else 0.0
     result = {
@@ -472,15 +652,19 @@ def run_task(
         "turns": turns_used,
         "total_calls": total_calls,
         "invalid_calls": invalid_calls,
+        "protocol_warnings": protocol_warnings,
         "tok_per_sec": tok_per_sec,
         "stop_reason": stop_reason,
+        "self_pytest_verified": self_pytest_verified,
+        "clean_protocol": invalid_calls == 0 and protocol_warnings == 0,
         "edits_applied": edits_applied,
         "rejected_edits": rejected_edits,
         "auto_pytest_runs": auto_pytest_runs,
+        "stall_interventions": stall_interventions,
     }
     if include_trace:
         result["trace"] = {
-            "pytest_verified": bool(passed and stop_reason == "pytest_passed"),
+            "pytest_verified": bool(passed),
             "messages": messages,
             "turn_details": turn_details,
         }
@@ -499,8 +683,9 @@ def run_planning_task(task_dir: Path, prompt: str, model: str, timeout: int) -> 
     passed = len(content.strip()) >= 40 and has_steps
     return {
         "task": task_dir.name, "passed": passed, "turns": 1, "total_calls": 1,
-        "invalid_calls": 0, "tok_per_sec": tok_per_sec, "stop_reason": "planning_complete",
-        "edits_applied": 0, "rejected_edits": 0, "auto_pytest_runs": 0,
+        "invalid_calls": 0, "protocol_warnings": 0, "tok_per_sec": tok_per_sec,
+        "stop_reason": "planning_complete", "self_pytest_verified": False, "clean_protocol": True,
+        "edits_applied": 0, "rejected_edits": 0, "auto_pytest_runs": 0, "stall_interventions": 0,
     }
 
 
@@ -510,10 +695,17 @@ def _summarize(results: list[dict]) -> dict:
     total_calls = sum(r["total_calls"] for r in results)
     invalid_calls = sum(r["invalid_calls"] for r in results)
     invalid_rate = (invalid_calls / total_calls) if total_calls else 1.0
+    proto_warnings = sum(r.get("protocol_warnings", 0) for r in results)
+    proto_compliance = max(0.0, 1.0 - ((invalid_calls + proto_warnings) / total_calls)) if total_calls else 0.0
+    clean_pass_rate = sum(1 for r in results if r["passed"] and r.get("clean_protocol", True)) / task_count
     avg_turns = sum(r["turns"] for r in results) / task_count
     speeds = [r["tok_per_sec"] for r in results if r["tok_per_sec"] > 0]
     avg_speed = (sum(speeds) / len(speeds)) if speeds else 0.0
-    return {"pass_rate": pass_rate, "invalid_rate": invalid_rate, "avg_turns": avg_turns, "tok_per_sec": avg_speed}
+    return {
+        "pass_rate": pass_rate, "invalid_rate": invalid_rate,
+        "protocol_compliance_rate": proto_compliance, "clean_pass_rate": clean_pass_rate,
+        "avg_turns": avg_turns, "tok_per_sec": avg_speed,
+    }
 
 
 def parse_args() -> argparse.Namespace:
@@ -572,6 +764,7 @@ def main() -> None:
     summaries = []
     all_records = []
     trace_records = []
+    git_commit = _git_revision()
     for seed in seeds:
         results = []
         for task_dir, prompt, is_planning in plan:
@@ -593,6 +786,7 @@ def main() -> None:
                     "seed": seed,
                     "temperature": args.temperature,
                     "task": task_dir.name,
+                    "git_commit": git_commit,
                     "prompt": prompt,
                     "passed": res["passed"],
                     "pytest_verified": trace["pytest_verified"],
@@ -611,17 +805,19 @@ def main() -> None:
 
         summary = _summarize(results)
         summaries.append(summary["pass_rate"])
-        all_records.extend({"date": date.today().isoformat(), "model": args.model, **r} for r in results)
+        all_records.extend({"date": date.today().isoformat(), "model": args.model, "git_commit": git_commit, **r} for r in results)
         print(
             f"Summary (seed={seed}, {len(results)} tasks, skipped={skipped}): "
-            f"pass_rate={summary['pass_rate']:.2f} invalid_tool_rate={summary['invalid_rate']:.2f} "
+            f"pass_rate={summary['pass_rate']:.2f} clean_pass_rate={summary['clean_pass_rate']:.2f} "
+            f"invalid_tool_rate={summary['invalid_rate']:.2f} proto_compliance={summary['protocol_compliance_rate']:.2f} "
             f"avg_turns={summary['avg_turns']:.1f} tok_per_sec={summary['tok_per_sec']:.1f}"
         )
         if not args.no_csv:
             args.results_csv.parent.mkdir(parents=True, exist_ok=True)
-            notes = f"seed={seed} tasks={[r['task'] for r in results]} skipped={skipped}"
+            notes = (f"seed={seed} clean_pass_rate={summary['clean_pass_rate']:.2f} "
+                     f"proto_compliance={summary['protocol_compliance_rate']:.2f} tasks={[r['task'] for r in results]} skipped={skipped}")
             with args.results_csv.open("a", newline="", encoding="utf-8") as f:
-                csv.writer(f).writerow([
+                csv.writer(f, lineterminator="\n").writerow([
                     date.today().isoformat(), "planning_eval" if args.planning_only else "multi_task_shim",
                     args.model, args.quant, args.ctx, f"{summary['pass_rate']:.2f}",
                     f"{summary['invalid_rate']:.2f}", f"{summary['avg_turns']:.1f}",

@@ -39,11 +39,13 @@ def test_curated_rollouts_and_sft_dpo_build(tmp_path):
     assert stats["dpo_pair_rows"] == len(dpo) >= 8
     for pair in dpo:
         assert pair["prompt"][0]["role"] == "system"
-        assert pair["chosen"][0]["content"] != pair["rejected"][0]["content"]
+        assert pair["chosen"][0]["role"] == "assistant"
+        assert pair["rejected"][0]["role"] == "assistant"
+        assert pair["chosen"][-1]["role"] == "assistant"
+        assert pair["rejected"][-1]["role"] == "assistant"
+        assert pair["metadata"]["pair_level"] == "sequence"
     task04_pairs = [p for p in dpo if p["metadata"]["task_id"] == "task_04_edge_cases"]
-    assert len(task04_pairs) == 2
-    assert all('"name": "read_file"' in p["chosen"][0]["content"] for p in task04_pairs)
-    assert all('"name": "edit_file"' in p["rejected"][0]["content"] for p in task04_pairs)
+    assert len(task04_pairs) == 2  # 2 unique rejected sequences vs 1 clean chosen sequence
 
 
 def test_builder_rejects_summary_only_jsonl(tmp_path):

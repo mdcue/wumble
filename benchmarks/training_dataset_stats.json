@@ -1,11 +1,22 @@
 {
-  "input_trace_rows": 84,
-  "sft_kept_rows": 40,
-  "sft_dropped_rows": 44,
+  "input_files": [
+    "D:\\wumble\\data\\curated_eval_traces.jsonl",
+    "D:\\wumble\\data\\smoke_traces_qwen2.5-coder_7b.jsonl",
+    "D:\\wumble\\data\\smoke_traces_wumble-4k_latest.jsonl",
+    "D:\\wumble\\data\\smoke_traces_wumble-4k_v2.jsonl",
+    "D:\\wumble\\data\\traces_qwen2.5-coder_7b.jsonl",
+    "D:\\wumble\\data\\traces_wumble-4k_latest.jsonl",
+    "D:\\wumble\\data\\traces_wumble-4k_v2.jsonl"
+  ],
+  "raw_input_rows": 84,
+  "input_trace_rows": 55,
+  "clean_only_sft": true,
+  "sft_kept_rows": 17,
+  "sft_dropped_rows": 38,
   "sft_drop_reasons": {
-    "not_pytest_verified": 16,
-    "duplicate_sft": 28
+    "not_pytest_verified": 15,
+    "contains_rejected_or_protocol_deviations": 23
   },
-  "dpo_pair_rows": 16,
-  "sft_approx_tokens": 24985
+  "dpo_pair_rows": 105,
+  "sft_approx_tokens": 7022
 }
