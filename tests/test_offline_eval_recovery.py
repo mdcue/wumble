@@ -17,7 +17,7 @@ class ScriptedChat:
         self.contexts = []
         self.seeds = []
 
-    def __call__(self, messages, model, timeout=120, seed=None, temperature=None):
+    def __call__(self, messages, model, timeout=120, seed=None, temperature=None, **kwargs):
         self.contexts.append(json.loads(json.dumps(messages)))
         self.seeds.append(seed)
         if not self.responses:
@@ -132,7 +132,7 @@ def test_cli_multi_seed_writes_separate_records_and_summary(monkeypatch, tmp_pat
     body_old = "    if score is None:\n        return None\n    if score < min_val:\n        return max_val"
     body_new = "    if score is None:\n        return 0\n    if score < min_val:\n        return min_val"
 
-    def fake_chat(messages, model, timeout=120, seed=None, temperature=None):
+    def fake_chat(messages, model, timeout=120, seed=None, temperature=None, **kwargs):
         n = calls.get(seed, 0)
         calls[seed] = n + 1
         responses = [

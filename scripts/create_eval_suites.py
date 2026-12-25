@@ -1,10 +1,11 @@
 """Create verified train/holdout suites with out-of-workspace hidden tests.
 
-Layout created (all outside individual task workspaces except source/test files):
+Layout created (all outside individual task workspaces except source/test files;
+references live in harness/eval_references/<suite>.json, never in task roots):
   harness/eval_tasks_train/<task_id>/{source.py,test_source.py}
-  harness/eval_tasks_train/{tasks.json,references.json}
+  harness/eval_tasks_train/tasks.json
   harness/eval_tasks_holdout/<task_id>/{source.py,test_source.py}
-  harness/eval_tasks_holdout/{tasks.json,references.json}
+  harness/eval_tasks_holdout/tasks.json
   harness/eval_hidden/train/<task_id>/test_hidden_checks.py
   harness/eval_hidden/holdout/<task_id>/test_hidden_checks.py
 
@@ -466,7 +467,8 @@ def verify_and_write_suite(specs: list, suite_name: str, tasks_root: Path, hidde
         print(f"VERIFIED {spec['id']}: baseline fails; reference passes visible+hidden")
 
     _write_text(tasks_root / "tasks.json", json.dumps(manifest, indent=2, ensure_ascii=False) + "\n")
-    _write_text(tasks_root / "references.json", json.dumps(references, indent=2, ensure_ascii=False) + "\n")
+    refs_dir = tasks_root.parent / "eval_references"
+    _write_text(refs_dir / f"{suite_name}.json", json.dumps(references, indent=2, ensure_ascii=False) + "\n")
     return manifest
 
 
