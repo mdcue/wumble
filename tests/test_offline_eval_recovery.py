@@ -66,7 +66,9 @@ def test_stall_cap_stops_early_when_loop_survives_auto_pytest(monkeypatch):
     assert result["passed"] is False
     assert result["stop_reason"] == "stall_cap"
     assert result["turns"] == 4
-    assert result["auto_pytest_runs"] == 1
+    # Blind edits never changed the workspace, so redundant pytest runs are skipped.
+    assert result["auto_pytest_runs"] == 0
+    assert result["stall_interventions"] == 1
 
 
 def test_search_text_and_guarded_write_file(monkeypatch):

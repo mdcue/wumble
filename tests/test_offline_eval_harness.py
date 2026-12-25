@@ -24,10 +24,10 @@ class ScriptedChat:
         return self.responses.pop(0), 0, 0
 
 
-def run_script(monkeypatch, task_dir: Path, responses: list[str], max_turns: int = 12) -> tuple[dict, ScriptedChat]:
+def run_script(monkeypatch, task_dir: Path, responses: list[str], max_turns: int = 12, max_stalls: int = 12) -> tuple[dict, ScriptedChat]:
     scripted = ScriptedChat(responses)
     monkeypatch.setattr(harness, "chat", scripted)
-    result = harness.run_task(task_dir, "Fix the bug so pytest passes.", "test-model", max_turns, 30)
+    result = harness.run_task(task_dir, "Fix the bug so pytest passes.", "test-model", max_turns, 30, max_stalls=max_stalls)
     return result, scripted
 
 

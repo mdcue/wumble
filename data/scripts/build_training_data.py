@@ -1,10 +1,14 @@
-"""Build deduplicated SFT traces and context-matched DPO pairs from rich harness traces.
+"""Build clean SFT traces and sequence-level DPO pairs from rich harness traces.
 
-Input JSONL must be produced by harness/run_offline_eval.py --trace-jsonl or by
-generate_curated_traces.py. Summary-only eval_runs.jsonl files lack messages and
-are intentionally rejected with a clear error.
+Quality rules:
+- SFT only includes pytest-verified rollouts with ZERO rejected/invalid actions by
+  default, so early blind edits or test-edit attempts are not trained as targets.
+- DPO uses the exact shared initial prompt of a task and contrasts clean verified
+  passing continuations against failed or behaviorally dirty continuations.
+- Raw trace rows are content-deduplicated so repeated input files never overweight data.
 """
 import argparse
+import hashlib
 import json
 from pathlib import Path
 
@@ -16,30 +20,79 @@ except ImportError:
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
-def load_trace_records(paths: list[Path]) -> list[dict]:
-    records = []
-    for path in paths:
+def _has_bad_turns(trace: dict) -> bool:
+    return any(
+        turn.get("rejected") or turn.get("parse_note", "ok") not in ("", "ok")
+        for turn in trace.get("turn_details", [])
+    )
+
+
+def _is_clean_verified(trace: dict) -> bool:
+    return (
+        bool(trace.get("passed"))
+        and bool(trace.get("pytest_verified"))
+        and trace.get("stop_reason") in ("pytest_passed", "final_verify_passed")
+        and not _has_bad_turns(trace)
+    )
+
+
+def _trace_fingerprint(trace: dict) -> str:
+    payload = {
+        "task": trace.get("task"),
+        "messages": trace.get("messages"),
+        "passed": trace.get("passed"),
+        "turns": [t.get("turn") for t in trace.get("turn_details", [])],
+    }
+    return hashlib.sha256(json.dumps(payload, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
+
+
+def load_trace_records(paths: list[Path]) -> tuple[list[dict], int]:
+    """Return unique trace records plus raw row count, with deterministic file order."""
+    records: list[dict] = []
+    seen_hashes: set[str] = set()
+    raw_count = 0
+    for path in sorted(paths, key=lambda p: str(p)):
         with path.open("r", encoding="utf-8-sig") as f:
             for lineno, line in enumerate(f, start=1):
                 if not line.strip():
                     continue
+                raw_count += 1
                 item = json.loads(line)
                 if "turn_details" not in item or "messages" not in item:
                     raise ValueError(
                         f"{path}:{lineno} is not a rich trace record. "
                         "Re-run eval with --trace-jsonl (eval_runs.jsonl only has summaries)."
                     )
-                records.append(item)
-    return records
+                fp = _trace_fingerprint(item)
+                if fp not in seen_hashes:
+                    seen_hashes.add(fp)
+                    records.append(item)
+    return records, raw_count
 
 
-def build_sft_record(trace: dict) -> tuple[dict | None, str]:
-    # Never train on model outputs that were not verified by a passing pytest run.
-    if not (trace.get("passed") and trace.get("pytest_verified") and trace.get("stop_reason") == "pytest_passed"):
-        return None, "not_pytest_verified"
-    messages = [dict(m) for m in trace["messages"]]
+def _messages_ending_in_assistant(trace: dict) -> list[dict]:
+    # Collapse consecutive user/tool-feedback messages so chat templates receive
+    # strict system/user/assistant alternation.
+    messages: list[dict] = []
+    for msg in trace["messages"]:
+        if msg.get("role") == "user" and messages and messages[-1].get("role") == "user":
+            messages[-1] = {
+                "role": "user",
+                "content": messages[-1]["content"] + "\n\n" + msg["content"],
+            }
+        else:
+            messages.append(dict(msg))
     if not messages or messages[-1].get("role") != "assistant":
         messages.append({"role": "assistant", "content": "Verified with pytest; task complete."})
+    return messages
+
+
+def build_sft_record(trace: dict, clean_only: bool = True) -> tuple[dict | None, str]:
+    if not (trace.get("passed") and trace.get("pytest_verified")):
+        return None, "not_pytest_verified"
+    if clean_only and _has_bad_turns(trace):
+        return None, "contains_rejected_or_protocol_deviations"
+    messages = _messages_ending_in_assistant(trace)
     candidate = {
         "messages": messages,
         "metadata": {"task_id": trace["task"], "verified": True},
@@ -48,49 +101,51 @@ def build_sft_record(trace: dict) -> tuple[dict | None, str]:
     return (candidate if ok else None), ("ok" if ok else reason)
 
 
-def build_dpo_pairs(traces: list[dict], max_pairs_per_context: int = 4) -> list[dict]:
-    # Group by the exact conversation context preceding an assistant response.
-    contexts: dict[tuple[str, str], dict] = {}
-    for trace_idx, trace in enumerate(traces):
-        for turn in trace["turn_details"]:
-            if not isinstance(turn.get("response"), str) or not turn["response"].strip():
-                continue
-            context = turn["context"]
-            key = (trace["task"], json.dumps(context, sort_keys=True, ensure_ascii=False))
-            bucket = contexts.setdefault(key, {"context": context, "chosen": [], "rejected": []})
-            entry = {
-                "trace_idx": trace_idx,
-                "response": turn["response"],
-                "model": trace.get("model", "unknown"),
-                "turn": turn["turn"],
-            }
-            if turn.get("rejected"):
-                bucket["rejected"].append(entry)
-            elif trace.get("passed") and trace.get("pytest_verified") and turn.get("call"):
-                bucket["chosen"].append(entry)
+def _sequence_key(messages: list[dict]) -> str:
+    return json.dumps(messages, sort_keys=True, ensure_ascii=False)
+
+
+def build_dpo_pairs(traces: list[dict], max_pairs_per_context: int = 32) -> list[dict]:
+    """Sequence-level conversational DPO pairs sharing an identical initial prompt."""
+    buckets: dict[tuple[str, str], dict] = {}
+    for trace in traces:
+        full_messages = trace["messages"]
+        if len(full_messages) < 2 or full_messages[0].get("role") not in ("system", "user"):
+            continue
+        prompt_msgs = [dict(m) for m in full_messages[:2]]
+        prompt_key = json.dumps(prompt_msgs, sort_keys=True, ensure_ascii=False)
+        bucket = buckets.setdefault((trace["task"], prompt_key), {
+            "prompt": prompt_msgs, "chosen": {}, "rejected": {},
+        })
+
+        clean = _is_clean_verified(trace)
+        has_bad = _has_bad_turns(trace)
+        failed = not (trace.get("passed") and trace.get("pytest_verified"))
+        continuation = _messages_ending_in_assistant(trace)[2:]
+        seq_key = _sequence_key(continuation)
+        if clean:
+            bucket["chosen"].setdefault(seq_key, {"messages": continuation, "model": trace.get("model", "unknown")})
+        elif failed or has_bad:
+            bucket["rejected"].setdefault(seq_key, {"messages": continuation, "model": trace.get("model", "unknown")})
 
     pairs = []
-    seen_pairs = set()
-    for (task, context_key), bucket in contexts.items():
+    for (task, _), bucket in sorted(buckets.items(), key=lambda kv: kv[0][1]):
         count = 0
-        for chosen in bucket["chosen"]:
-            for rejected in bucket["rejected"]:
-                if chosen["trace_idx"] == rejected["trace_idx"] or chosen["response"] == rejected["response"]:
+        for chosen_key in sorted(bucket["chosen"]):
+            for rejected_key in sorted(bucket["rejected"]):
+                if chosen_key == rejected_key:
                     continue
-                dedupe_key = (context_key, chosen["response"], rejected["response"])
-                if dedupe_key in seen_pairs:
-                    continue
-                seen_pairs.add(dedupe_key)
+                chosen = bucket["chosen"][chosen_key]
+                rejected = bucket["rejected"][rejected_key]
                 pairs.append({
-                    "prompt": bucket["context"],
-                    "chosen": [{"role": "assistant", "content": chosen["response"]}],
-                    "rejected": [{"role": "assistant", "content": rejected["response"]}],
+                    "prompt": bucket["prompt"],
+                    "chosen": chosen["messages"],
+                    "rejected": rejected["messages"],
                     "metadata": {
                         "task_id": task,
+                        "pair_level": "sequence",
                         "chosen_model": chosen["model"],
                         "rejected_model": rejected["model"],
-                        "chosen_turn": chosen["turn"],
-                        "rejected_turn": rejected["turn"],
                     },
                 })
                 count += 1
@@ -106,27 +161,32 @@ def build_datasets(
     sft_output: Path,
     dpo_output: Path,
     stats_output: Path,
+    clean_only_sft: bool = True,
+    max_dpo_per_context: int = 32,
 ) -> dict:
-    traces = load_trace_records(inputs)
+    traces, raw_input_rows = load_trace_records(inputs)
     sft_records = []
     sft_drop_reasons: dict[str, int] = {}
     seen_sft = set()
     for trace in traces:
-        record, reason = build_sft_record(trace)
+        record, reason = build_sft_record(trace, clean_only=clean_only_sft)
         if record is None:
             sft_drop_reasons[reason] = sft_drop_reasons.get(reason, 0) + 1
             continue
-        key = json.dumps(record["messages"], sort_keys=True, ensure_ascii=False)
+        key = _sequence_key(record["messages"])
         if key in seen_sft:
             sft_drop_reasons["duplicate_sft"] = sft_drop_reasons.get("duplicate_sft", 0) + 1
             continue
         seen_sft.add(key)
         sft_records.append(record)
 
-    dpo_pairs = build_dpo_pairs(traces)
+    dpo_pairs = build_dpo_pairs(traces, max_pairs_per_context=max_dpo_per_context)
     sft_chars = sum(len(json.dumps(r["messages"], ensure_ascii=False)) for r in sft_records)
     stats = {
+        "input_files": [str(p) for p in sorted(inputs, key=lambda p: str(p))],
+        "raw_input_rows": raw_input_rows,
         "input_trace_rows": len(traces),
+        "clean_only_sft": clean_only_sft,
         "sft_kept_rows": len(sft_records),
         "sft_dropped_rows": len(traces) - len(sft_records),
         "sft_drop_reasons": sft_drop_reasons,
@@ -141,7 +201,8 @@ def build_datasets(
     with dpo_output.open("w", encoding="utf-8", newline="\n") as f:
         for pair in dpo_pairs:
             f.write(json.dumps(pair, ensure_ascii=False) + "\n")
-    stats_output.write_text(json.dumps(stats, indent=2) + "\n", encoding="utf-8")
+    with stats_output.open("w", encoding="utf-8", newline="\n") as f:
+        f.write(json.dumps(stats, indent=2) + "\n")
     return stats
 
 
@@ -151,8 +212,14 @@ def main() -> None:
     parser.add_argument("--sft-output", type=Path, default=REPO_ROOT / "data" / "trajectories.jsonl")
     parser.add_argument("--dpo-output", type=Path, default=REPO_ROOT / "data" / "dpo_pairs.jsonl")
     parser.add_argument("--stats", type=Path, default=REPO_ROOT / "benchmarks" / "training_dataset_stats.json")
+    parser.add_argument("--allow-dirty-sft", action="store_true", help="Opt in to SFT sequences containing rejected earlier actions (not recommended)")
+    parser.add_argument("--max-dpo-per-context", type=int, default=32)
     args = parser.parse_args()
-    stats = build_datasets(args.input, args.sft_output, args.dpo_output, args.stats)
+    stats = build_datasets(
+        args.input, args.sft_output, args.dpo_output, args.stats,
+        clean_only_sft=not args.allow_dirty_sft,
+        max_dpo_per_context=args.max_dpo_per_context,
+    )
     print(json.dumps(stats, indent=2))
 
 

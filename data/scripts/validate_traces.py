@@ -81,7 +81,8 @@ def main() -> None:
         "approx_total_tokens": round(total_chars / 4),
         "drop_reasons": dict(reasons),
     }
-    args.stats.write_text(json.dumps(stats, indent=2) + "\n", encoding="utf-8")
+    with args.stats.open("w", encoding="utf-8", newline="\n") as f:
+        f.write(json.dumps(stats, indent=2) + "\n")
     logger.info("Kept: %d | Dropped: %d", kept, dropped)
 
 
