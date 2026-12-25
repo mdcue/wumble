@@ -249,6 +249,41 @@ def _guarded_edit_result(text: str, norm_old: str, norm_new: str, target: Path) 
     return candidate, note
 
 
+def _bounded_file_context(text: str, focus: str = "", max_chars: int = 6000) -> str:
+    """Keep full small-file context verbatim; bound only unusually large files."""
+    if len(text) <= max_chars:
+        return text
+    probes = [l.strip() for l in focus.splitlines() if l.strip()]
+    focus_pos = -1
+    for probe in probes:
+        focus_pos = text.find(probe)
+        if focus_pos >= 0:
+            break
+    if focus_pos < 0:
+        focus_pos = len(text) // 2
+    win_start = max(0, focus_pos - 1100)
+    win_end = min(len(text), focus_pos + 1900)
+    head_end = min(1000, win_start)
+    tail_start = max(win_end, len(text) - 1000)
+    result = (
+        text[:head_end]
+        + "\n...[omitted lines before focused region]...\n"
+        + text[win_start:win_end]
+        + "\n...[omitted lines after focused region]...\n"
+        + text[tail_start:]
+    )
+    return result[:max_chars]
+
+
+def _summarize_pytest_failure(output: str) -> str:
+    interesting = [
+        line for line in output.splitlines()
+        if line.startswith(("E ", "FAILED ", "ERROR ")) or "AssertionError" in line or "SyntaxError" in line
+    ]
+    summary = "\n".join(interesting[:16]).strip() if interesting else output[-800:].strip()
+    return summary[:1500]
+
+
 def _format_miss_context(text: str, norm_old: str) -> str:
     lines = text.splitlines()
     probes = [l for l in norm_old.splitlines() if l.strip()]
@@ -361,6 +396,7 @@ def run_task(
     auto_pytest_runs = 0
     stall_interventions = 0
     non_progress = 0
+    last_pytest_failure = ""
     seen_missing_reads: set[str] = set()
     seen_reads: set[str] = set()
     recent_calls: list[str] = []
@@ -511,33 +547,45 @@ def run_task(
                                         if not exact_lines:
                                             ambiguous_partial = [l for l in text.splitlines() if norm_old in l]
 
+                                    file_ctx = _bounded_file_context(text, norm_old)
+                                    pytest_ctx = (
+                                        f"\nLast pytest failure to resolve:\n{last_pytest_failure}"
+                                        if last_pytest_failure else ""
+                                    )
                                     if norm_old == norm_new:
-                                        tool_out = "ERROR: old and new are identical; no change made."
+                                        tool_out = (
+                                            "ERROR: old and new are identical; no change made. 'new' must change part of 'old'. "
+                                            "Pick only the specific line(s) causing the failure below and change them."
+                                            f"\nCurrent content:\n{file_ctx}{pytest_ctx}"
+                                        )
                                     elif ambiguous_partial:
                                         tool_out = (
                                             f"ERROR: indented snippet in {norm_path} is only a partial line, which risks splicing into a larger expression. "
-                                            "Copy the complete line(s) shown below as old.\n" + "\n".join(ambiguous_partial[:10])
+                                            f"Copy complete line(s) from Current content.\nCurrent content:\n{file_ctx}{pytest_ctx}"
                                         )
                                     elif patch_key in attempted_edit_patches:
-                                        tool_out = f"ERROR: patch already attempted on '{norm_path}'; try a different old/new edit or run pytest."
+                                        tool_out = (
+                                            f"ERROR: patch already attempted on '{norm_path}'; repeating the identical old/new cannot advance. "
+                                            f"Use a different target block from Current content based on the failing test."
+                                            f"\nCurrent content:\n{file_ctx}{pytest_ctx}"
+                                        )
                                     else:
                                         attempted_edit_patches.add(patch_key)
                                         if norm_old not in text:
-                                            if norm_new and norm_new in text:
-                                                tool_out = (
-                                                    f"ERROR: old snippet not found, and the proposed 'new' text ALREADY exists in {norm_path}. "
-                                                    "old/new appear reversed: 'old' must be current file text and 'new' the fixed text. "
-                                                    f"Closest current lines:\n{_format_miss_context(text, norm_old)}"
-                                                )
-                                            else:
-                                                tool_out = (
-                                                    f"ERROR: old snippet not found in {norm_path}. Prefer a minimal unique snippet copied verbatim. "
-                                                    f"Closest current lines:\n{_format_miss_context(text, norm_old)}"
-                                                )
+                                            direction_hint = (
+                                                " Note: the proposed 'new' text ALSO appears somewhere in Current content; "
+                                                "check whether old/new were swapped or an earlier identical line was targeted."
+                                                if (norm_new and norm_new in text) else ""
+                                            )
+                                            tool_out = (
+                                                f"ERROR: old snippet not found in {norm_path}.{direction_hint} "
+                                                "Copy a contiguous block verbatim from Current content below as 'old'."
+                                                f"\nCurrent content:\n{file_ctx}{pytest_ctx}"
+                                            )
                                         else:
                                             updated, note_or_err = _guarded_edit_result(text, norm_old, norm_new, target)
                                             if updated is None:
-                                                tool_out = note_or_err
+                                                tool_out = f"{note_or_err}{pytest_ctx}"
                                             else:
                                                 target.write_text(updated, encoding="utf-8")
                                                 tool_out = f"Updated file '{norm_path}' (1 replacement{note_or_err}). Next, run pytest via run_command."
@@ -552,6 +600,7 @@ def run_task(
                             non_progress = 0
                             if edits_since_test >= 3:
                                 pytest_out, pytest_ok = _run_pytest(work_dir, protected_hashes, pytest_timeout)
+                                last_pytest_failure = "" if pytest_ok else _summarize_pytest_failure(pytest_out)
                                 edits_since_test = 0
                                 dirty_since_test = False
                                 non_progress = 0
@@ -562,6 +611,7 @@ def run_task(
                         cmd = str(args.get("command", "")).strip()
                         if cmd == "pytest" or cmd.startswith("pytest "):
                             tool_out, pytest_ok = _run_pytest(work_dir, protected_hashes, pytest_timeout)
+                            last_pytest_failure = "" if pytest_ok else _summarize_pytest_failure(tool_out)
                             edits_since_test = 0
                             dirty_since_test = False
                             non_progress = 0
@@ -604,6 +654,7 @@ def run_task(
                 non_progress = 0
                 if dirty_since_test:
                     pytest_out, pytest_ok = _run_pytest(work_dir, protected_hashes, pytest_timeout)
+                    last_pytest_failure = "" if pytest_ok else _summarize_pytest_failure(pytest_out)
                     auto_pytest_runs += 1
                     edits_since_test = 0
                     dirty_since_test = False

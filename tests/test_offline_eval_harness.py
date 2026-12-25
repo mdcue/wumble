@@ -121,7 +121,7 @@ def test_noop_duplicate_and_failed_snippet_never_fall_through(monkeypatch):
 
     outputs = tool_outputs(scripted.contexts[-1])[1:]
     assert result["passed"] is True
-    assert outputs[0] == "ERROR: old and new are identical; no change made."
+    assert outputs[0].startswith("ERROR: old and new are identical; no change made.")
     assert outputs[1].startswith("Updated file")
     assert outputs[2].startswith("ERROR: patch already attempted")
     assert outputs[3].startswith("ERROR: old snippet not found")

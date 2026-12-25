@@ -109,7 +109,7 @@ def test_reversed_old_new_gets_direction_feedback(monkeypatch):
     result = harness.run_task(fixture, "Fix calc.py", "fake", 6, 30, max_stalls=10)
     assert result["passed"] is True
     feedback = "\n".join(m["content"] for m in scripted.contexts[-1] if m["role"] == "user")
-    assert "old/new appear reversed" in feedback
+    assert "proposed 'new' text ALSO appears" in feedback
 
 
 def test_final_edit_on_turn_budget_is_verified_on_disk(monkeypatch):
