@@ -6,17 +6,29 @@
     "D:\\wumble\\data\\smoke_traces_wumble-4k_v2.jsonl",
     "D:\\wumble\\data\\traces_qwen2.5-coder_7b.jsonl",
     "D:\\wumble\\data\\traces_wumble-4k_latest.jsonl",
-    "D:\\wumble\\data\\traces_wumble-4k_v2.jsonl"
+    "D:\\wumble\\data\\traces_wumble-4k_v2.jsonl",
+    "D:\\wumble\\data\\v2_smoke_traces_qwen2.5-coder_7b.jsonl",
+    "D:\\wumble\\data\\v2_smoke_traces_wumble-4k_latest.jsonl",
+    "D:\\wumble\\data\\v2_smoke_traces_wumble-4k_v2.jsonl",
+    "D:\\wumble\\data\\v2_traces_qwen2.5-coder_7b.jsonl",
+    "D:\\wumble\\data\\v2_traces_wumble-4k_latest.jsonl",
+    "D:\\wumble\\data\\v2_traces_wumble-4k_v2.jsonl",
+    "D:\\wumble\\data\\v3_smoke_traces_qwen2.5-coder_7b.jsonl",
+    "D:\\wumble\\data\\v3_smoke_traces_wumble-4k_latest.jsonl",
+    "D:\\wumble\\data\\v3_smoke_traces_wumble-4k_v2.jsonl",
+    "D:\\wumble\\data\\v3_traces_qwen2.5-coder_7b.jsonl",
+    "D:\\wumble\\data\\v3_traces_wumble-4k_latest.jsonl",
+    "D:\\wumble\\data\\v3_traces_wumble-4k_v2.jsonl"
   ],
-  "raw_input_rows": 84,
-  "input_trace_rows": 55,
+  "raw_input_rows": 228,
+  "input_trace_rows": 103,
   "clean_only_sft": true,
-  "sft_kept_rows": 17,
-  "sft_dropped_rows": 38,
+  "sft_kept_rows": 35,
+  "sft_dropped_rows": 68,
   "sft_drop_reasons": {
-    "not_pytest_verified": 15,
-    "contains_rejected_or_protocol_deviations": 23
+    "not_pytest_verified": 22,
+    "contains_rejected_or_protocol_deviations": 46
   },
-  "dpo_pair_rows": 105,
-  "sft_approx_tokens": 7022
+  "dpo_pair_rows": 128,
+  "sft_approx_tokens": 15323
 }
