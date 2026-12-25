@@ -5,3 +5,4 @@ data/*.jsonl
 __pycache__/
 *.pyc
 .pytest_cache/
+eval_local/
