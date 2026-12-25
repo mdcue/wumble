@@ -1,0 +1,63 @@
+{
+  "task_holdout_01_collapse_spaces": [
+    [
+      "space_clean.py",
+      "return text.replace('  ', ' ')",
+      "return ' '.join(text.split())"
+    ]
+  ],
+  "task_holdout_02_even_squares": [
+    [
+      "even_math.py",
+      "if x % 2 == 1",
+      "if x % 2 == 0"
+    ]
+  ],
+  "task_holdout_03_count_word": [
+    [
+      "word_count.py",
+      "w == target",
+      "w.lower() == target.lower()"
+    ]
+  ],
+  "task_holdout_04_chunking": [
+    [
+      "chunking.py",
+      "return [items[i:i + size] for i in range(0, len(items), size + 1)]",
+      "if size <= 0:\n        return []\n    return [items[i:i + size] for i in range(0, len(items), size)]"
+    ]
+  ],
+  "task_holdout_05_discount_price": [
+    [
+      "discount.py",
+      "    return price - percent_off",
+      "    pct = max(0, min(100, percent_off))\n    return price * (100 - pct) / 100"
+    ]
+  ],
+  "task_holdout_06_pair_indices": [
+    [
+      "pairs.py",
+      "        for j in range(len(numbers)):",
+      "        for j in range(i + 1, len(numbers)):"
+    ]
+  ],
+  "task_holdout_07_headers_two_files": [
+    [
+      "header.py",
+      "return name.strip().upper()",
+      "return name.strip().lower().replace(' ', '_')"
+    ],
+    [
+      "rows.py",
+      "return [dict(zip(headers, r)) for r in rows]",
+      "cleaned = [clean_header(h) for h in headers]\n    return [dict(zip(cleaned, r)) for r in rows]"
+    ]
+  ],
+  "task_holdout_08_moving_average": [
+    [
+      "windows.py",
+      "    return [sum(values[i:i + window]) / window for i in range(len(values) - window)]",
+      "    if window <= 0 or window > len(values):\n        return []\n    return [sum(values[i:i + window]) / window for i in range(len(values) - window + 1)]"
+    ]
+  ]
+}

@@ -1,0 +1,119 @@
+{
+  "task_train_01_parse_int_list": [
+    [
+      "parser.py",
+      "return [int(part) for part in text.split(\",\") if part != \"\"]",
+      "return [int(part.strip()) for part in text.split(\",\") if part.strip()]"
+    ]
+  ],
+  "task_train_02_running_total": [
+    [
+      "totals.py",
+      "    for v in values:\n        out.append(total)\n        total += v",
+      "    for v in values:\n        total += v\n        out.append(total)"
+    ]
+  ],
+  "task_train_03_unique_order": [
+    [
+      "dedupe.py",
+      "    return list(set(items))",
+      "    seen = set()\n    result = []\n    for item in items:\n        if item not in seen:\n            seen.add(item)\n            result.append(item)\n    return result"
+    ]
+  ],
+  "task_train_04_count_vowels": [
+    [
+      "text_stats.py",
+      "if ch in 'aeiou'",
+      "if ch.lower() in 'aeiou'"
+    ]
+  ],
+  "task_train_05_first_word": [
+    [
+      "format_words.py",
+      "    return text.split(' ')[0].upper()",
+      "    words = text.split()\n    return words[0].upper() if words else ''"
+    ]
+  ],
+  "task_train_06_safe_divide": [
+    [
+      "math_ops.py",
+      "if b < 1:",
+      "if b == 0:"
+    ]
+  ],
+  "task_train_07_middle_item": [
+    [
+      "sequences.py",
+      "return items[len(items)//2 - 1]",
+      "return items[len(items)//2]"
+    ]
+  ],
+  "task_train_08_shipping_two_files": [
+    [
+      "pricing.py",
+      "return 5.0 - 2.0 * weight",
+      "return 5.0 + 2.0 * weight"
+    ],
+    [
+      "shipping.py",
+      "return base_cost(weight)",
+      "return base_cost(weight) + 1.5"
+    ]
+  ],
+  "task_train_09_parse_pairs": [
+    [
+      "kv.py",
+      "    for seg in text.split(';'):\n        if seg:\n            k, v = seg.split('=')\n            out[k] = v",
+      "    for seg in text.split(';'):\n        if seg.strip():\n            k, sep, val = seg.partition('=')\n            if not sep:\n                continue\n            out[k.strip()] = val.strip()"
+    ]
+  ],
+  "task_train_10_normalize_tags": [
+    [
+      "tags.py",
+      "    return sorted(set(t.lower() for t in tags if t))",
+      "    seen = set()\n    result = []\n    for tag in tags:\n        cleaned = tag.strip().lower()\n        if cleaned and cleaned not in seen:\n            seen.add(cleaned)\n            result.append(cleaned)\n    return result"
+    ]
+  ],
+  "task_train_11_balanced_parens": [
+    [
+      "brackets.py",
+      "    return text.count('(') == text.count(')')",
+      "    balance = 0\n    for ch in text:\n        if ch == '(':\n            balance += 1\n        elif ch == ')':\n            balance -= 1\n            if balance < 0:\n                return False\n    return balance == 0"
+    ]
+  ],
+  "task_train_12_page_slice": [
+    [
+      "pages.py",
+      "    start = page * per_page",
+      "    if page < 1 or per_page <= 0:\n        return []\n    start = (page - 1) * per_page"
+    ]
+  ],
+  "task_train_13_nonspace_count": [
+    [
+      "hist.py",
+      "return len(text)",
+      "return sum(1 for ch in text if not ch.isspace())"
+    ]
+  ],
+  "task_train_14_merge_config": [
+    [
+      "config.py",
+      "    defaults.update(overrides)\n    return defaults",
+      "    result = dict(defaults)\n    result.update(overrides)\n    return result"
+    ]
+  ],
+  "task_train_15_second_largest": [
+    [
+      "num_order.py",
+      "    return sorted(values)[-2]",
+      "    unique = sorted(set(values))\n    return unique[-2] if len(unique) >= 2 else None"
+    ]
+  ],
+  "task_train_16_tail_slice": [
+    [
+      "tails.py",
+      "    return items[-n:]",
+      "    if n <= 0:\n        return []\n    return items[-n:]"
+    ]
+  ]
+}

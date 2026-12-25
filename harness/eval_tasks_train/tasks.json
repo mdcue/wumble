@@ -1,0 +1,82 @@
+[
+  {
+    "id": "task_train_01_parse_int_list",
+    "type": "bugfix",
+    "prompt": "Fix parse_int_list() in parser.py so it splits on commas, strips whitespace, and ignores items empty after stripping."
+  },
+  {
+    "id": "task_train_02_running_total",
+    "type": "bugfix",
+    "prompt": "Fix running_total() in totals.py to return cumulative sums in input order."
+  },
+  {
+    "id": "task_train_03_unique_order",
+    "type": "bugfix",
+    "prompt": "Fix unique_in_order() in dedupe.py to remove duplicates while keeping first-seen order (items are hashable)."
+  },
+  {
+    "id": "task_train_04_count_vowels",
+    "type": "bugfix",
+    "prompt": "Fix count_vowels() in text_stats.py to count English vowels a, e, i, o, u case-insensitively (other characters do not count)."
+  },
+  {
+    "id": "task_train_05_first_word",
+    "type": "bugfix",
+    "prompt": "Fix first_word_upper() in format_words.py to return the first whitespace-separated word uppercased, or '' if there are no words."
+  },
+  {
+    "id": "task_train_06_safe_divide",
+    "type": "bugfix",
+    "prompt": "Fix safe_divide() in math_ops.py to return default only when b == 0, otherwise return a / b."
+  },
+  {
+    "id": "task_train_07_middle_item",
+    "type": "bugfix",
+    "prompt": "Fix middle_item() in sequences.py to return None for empty input, otherwise items[len(items)//2] (upper-middle for even lengths)."
+  },
+  {
+    "id": "task_train_08_shipping_two_files",
+    "type": "multi_step",
+    "prompt": "Read pricing.py and shipping.py. Fix base_cost() to be 5.0 + 2.0 * weight and shipping_fee() to be base_cost(weight) + 1.5, then run pytest."
+  },
+  {
+    "id": "task_train_09_parse_pairs",
+    "type": "bugfix",
+    "prompt": "Fix parse_pairs() in kv.py to parse semicolon-separated key=value segments into a dict: strip keys and values, ignore blank segments, split on only the first '=', later duplicate keys win."
+  },
+  {
+    "id": "task_train_10_normalize_tags",
+    "type": "bugfix",
+    "prompt": "Fix normalize_tags() in tags.py to strip whitespace, drop empty tags, lowercase, and deduplicate while preserving first-seen order."
+  },
+  {
+    "id": "task_train_11_balanced_parens",
+    "type": "bugfix",
+    "prompt": "Fix has_balanced_parens() in brackets.py to check round parentheses '(' and ')' are balanced and never go negative (ignore other characters)."
+  },
+  {
+    "id": "task_train_12_page_slice",
+    "type": "bugfix",
+    "prompt": "Fix page_slice() in pages.py: page is 1-based, slice [(page-1)*per_page : ...], and return [] when page < 1 or per_page <= 0."
+  },
+  {
+    "id": "task_train_13_nonspace_count",
+    "type": "bugfix",
+    "prompt": "Fix nonspace_count() in hist.py to count characters for which ch.isspace() is False."
+  },
+  {
+    "id": "task_train_14_merge_config",
+    "type": "bugfix",
+    "prompt": "Fix merge_config() in config.py to return a new merged dict (overrides win) without mutating defaults or overrides."
+  },
+  {
+    "id": "task_train_15_second_largest",
+    "type": "bugfix",
+    "prompt": "Fix second_largest() in num_order.py to return the second-largest distinct number, or None if fewer than 2 distinct values exist."
+  },
+  {
+    "id": "task_train_16_tail_slice",
+    "type": "bugfix",
+    "prompt": "Fix tail_slice() in tails.py to return the last n items, returning [] whenever n <= 0."
+  }
+]
