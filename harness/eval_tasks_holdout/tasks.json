@@ -1,0 +1,42 @@
+[
+  {
+    "id": "task_holdout_01_collapse_spaces",
+    "type": "bugfix",
+    "prompt": "Fix collapse_spaces() in space_clean.py to collapse runs of any whitespace into one space and strip leading/trailing whitespace."
+  },
+  {
+    "id": "task_holdout_02_even_squares",
+    "type": "bugfix",
+    "prompt": "Fix even_squares() in even_math.py to return the squares of even integers (including 0 and negative even integers) in original order."
+  },
+  {
+    "id": "task_holdout_03_count_word",
+    "type": "bugfix",
+    "prompt": "Fix count_word() in word_count.py to count exact whole words matching target case-insensitively (substrings do not count)."
+  },
+  {
+    "id": "task_holdout_04_chunking",
+    "type": "bugfix",
+    "prompt": "Fix chunks() in chunking.py to split items into consecutive slices of length size (last chunk may be shorter), returning [] when size <= 0."
+  },
+  {
+    "id": "task_holdout_05_discount_price",
+    "type": "bugfix",
+    "prompt": "Fix final_price() in discount.py to treat percent_off as a percentage clamped to [0, 100] and return price * (100 - pct) / 100."
+  },
+  {
+    "id": "task_holdout_06_pair_indices",
+    "type": "bugfix",
+    "prompt": "Fix find_pair_indices() in pairs.py to return the first pair (i, j) with i < j and numbers[i] + numbers[j] == target (smallest i, then smallest j), or None."
+  },
+  {
+    "id": "task_holdout_07_headers_two_files",
+    "type": "multi_step",
+    "prompt": "Read header.py and rows.py. Make clean_header(name) return name.strip().lower().replace(' ', '_') and normalize_rows(headers, rows) return a list of dicts mapping cleaned headers to each row's values using zip."
+  },
+  {
+    "id": "task_holdout_08_moving_average",
+    "type": "bugfix",
+    "prompt": "Fix moving_average() in windows.py to return averages of each consecutive window of size window (floats), returning [] if window <= 0 or window > len(values)."
+  }
+]
