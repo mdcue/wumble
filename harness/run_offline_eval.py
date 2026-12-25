@@ -13,9 +13,11 @@ import statistics
 import subprocess
 import sys
 import tempfile
+import time
 from datetime import date
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from urllib import request
+from urllib.error import HTTPError, URLError
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_TASKS_ROOT = REPO_ROOT / "harness" / "eval_tasks"
@@ -32,6 +34,39 @@ SYSTEM_PROMPT = (
     'or {"name":"run_command","arguments":{"command":"pytest"}}. '
     "Keep existing function signatures unchanged; run pytest after editing."
 )
+
+# Optional constrained-decoding schema for /api/chat (format parameter).
+# Constrains syntax/escaping only; the harness still validates tool arguments.
+TOOL_JSON_SCHEMA: dict = {
+    "type": "object",
+    "properties": {
+        "name": {
+            "type": "string",
+            "enum": ["list_files", "read_file", "edit_file", "run_command"],
+        },
+        "arguments": {
+            "type": "object",
+            "properties": {
+                "path": {"type": "string"},
+                "old": {"type": "string"},
+                "new": {"type": "string"},
+                "command": {"type": "string"},
+            },
+        },
+    },
+    "required": ["name", "arguments"],
+    "additionalProperties": False,
+}
+
+# Metadata from the most recent real chat() HTTP response; reset before each call so
+# scripted/mocked chat() functions never leak stale metadata.
+LAST_CHAT_METADATA: dict = {}
+
+
+def _call_chat(messages: list[dict], model: str, timeout: int, **optional) -> tuple[str, int, int]:
+    """Forward optional chat kwargs only when explicitly set (backwards-compatible with mocks)."""
+    kwargs = {k: v for k, v in optional.items() if v is not None}
+    return chat(messages, model=model, timeout=timeout, **kwargs)
 
 
 def _normalize_tool_object(obj: object) -> dict | None:
@@ -115,10 +150,14 @@ def chat(
     num_ctx: int | None = None,
     num_predict: int | None = None,
     keep_alive: str | None = None,
+    response_format: dict | str | None = None,
 ) -> tuple[str, int, int]:
+    LAST_CHAT_METADATA.clear()
     payload: dict = {"model": model, "stream": False, "messages": messages}
     if keep_alive:
         payload["keep_alive"] = keep_alive
+    if response_format is not None:
+        payload["format"] = response_format
     options: dict = {}
     if seed is not None:
         options["seed"] = seed
@@ -141,8 +180,15 @@ def chat(
     content = data.get("message", {}).get("content", "")
     eval_count = int(data.get("eval_count") or 0)
     eval_duration = int(data.get("eval_duration") or 0)
+    LAST_CHAT_METADATA.update({
+        "done_reason": data.get("done_reason"),
+        "prompt_eval_count": int(data.get("prompt_eval_count") or 0),
+        "eval_count": eval_count,
+        "eval_duration": eval_duration,
+        "prompt_eval_duration": int(data.get("prompt_eval_duration") or 0),
+        "total_duration": int(data.get("total_duration") or 0),
+    })
     return content, eval_count, eval_duration
-
 
 def _unescape_literals(snippet: str) -> str:
     return snippet.replace("\\r\\n", "\n").replace("\\n", "\n").replace("\\t", "\t")
@@ -321,6 +367,20 @@ def _git_revision() -> str:
         return "unknown"
 
 
+def _git_dirty() -> bool | None:
+    """True if tracked files have uncommitted modifications; None outside git."""
+    try:
+        proc = subprocess.run(
+            ["git", "status", "--porcelain", "--untracked-files=no"],
+            cwd=REPO_ROOT, capture_output=True, text=True, timeout=5,
+        )
+        if proc.returncode != 0:
+            return None
+        return bool(proc.stdout.strip())
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+
+
 def _hidden_test_files(hidden_tests_dir: Path, work_dir: Path) -> list[Path]:
     if not hidden_tests_dir.is_dir():
         raise ValueError(f"hidden tests directory not found: {hidden_tests_dir}")
@@ -439,6 +499,7 @@ def run_task(
     pytest_timeout: int = 30,
     include_trace: bool = False,
     hidden_tests_dir: Path | None = None,
+    response_format: dict | str | None = None,
 ) -> dict:
     invalid_calls = 0
     protocol_warnings = 0
@@ -464,6 +525,8 @@ def run_task(
     recent_calls: list[str] = []
     attempted_edit_patches: set[tuple[str, str, str]] = set()
     turn_details: list[dict] = []
+    request_errors = 0
+    wall_start = time.monotonic()
 
     with tempfile.TemporaryDirectory(prefix=f"wumble_{task_dir.name}_") as tmp:
         work_dir = Path(tmp) / task_dir.name
@@ -489,22 +552,43 @@ def run_task(
 
         for turn in range(1, max_turns + 1):
             turns_used = turn
-            content, eval_count, eval_duration = chat(
-                messages,
-                model=model,
-                timeout=timeout,
-                seed=seed,
-                temperature=temperature,
-                num_ctx=num_ctx,
-                num_predict=num_predict,
-                keep_alive=keep_alive,
-            )
+            LAST_CHAT_METADATA.clear()
+            request_error = ""
+            try:
+                content, eval_count, eval_duration = _call_chat(
+                    messages,
+                    model=model,
+                    timeout=timeout,
+                    seed=seed,
+                    temperature=temperature,
+                    num_ctx=num_ctx,
+                    num_predict=num_predict,
+                    keep_alive=keep_alive,
+                    response_format=response_format,
+                )
+            except (HTTPError, URLError, TimeoutError, OSError, ValueError) as exc:
+                request_errors += 1
+                content, eval_count, eval_duration = "", 0, 0
+                detail = str(exc)[:300]
+                if isinstance(exc, HTTPError):
+                    try:
+                        body = exc.read().decode("utf-8", errors="replace")[:300]
+                        if body:
+                            detail = body
+                    except OSError:
+                        pass
+                request_error = (
+                    f"ERROR: model request failed ({type(exc).__name__}: {detail}). "
+                    "Do not repeat an identical long patch; output ONE shorter valid JSON tool call."
+                )
             total_tokens += eval_count
             total_ns += eval_duration
             context_before = [dict(m) for m in messages]
             messages.append({"role": "assistant", "content": content})
 
             call, parse_note = extract_tool_response(content)
+            if request_error:
+                call, parse_note = None, "request_error"
             total_calls += 1
             extra_feedback: str | None = None
             tool_out = ""
@@ -519,8 +603,8 @@ def run_task(
             if not call:
                 invalid_calls += 1
                 non_progress += 1
-                tool_out = "Invalid JSON. Output only one valid tool call."
-                logging.warning("[%s] Turn %d: invalid JSON -> %r", task_dir.name, turn, content)
+                tool_out = request_error or "Invalid JSON. Output only one valid tool call."
+                logging.warning("[%s] Turn %d: %s -> %r", task_dir.name, turn, ("request error" if request_error else "invalid JSON"), (request_error or content)[:200])
                 messages.append({"role": "user", "content": tool_out})
             else:
                 name = call.get("name")
@@ -581,7 +665,11 @@ def run_task(
                             if _is_test_file(norm_path):
                                 tool_out = f"ERROR: editing test file '{rel_path}' is disallowed. Edit a source file instead: {', '.join(_editable_source_files(work_dir))}"
                             elif norm_path not in seen_reads:
-                                tool_out = f"ERROR: call read_file on '{norm_path}' before editing it."
+                                file_ctx = _bounded_file_context(text, str(args.get("old", "")))
+                                tool_out = (
+                                    f"ERROR: call read_file on '{norm_path}' before editing it. "
+                                    f"Current content of {norm_path}:\n{file_ctx}"
+                                )
                             elif name == "write_file":
                                 content_arg = args.get("content")
                                 if not isinstance(content_arg, str) or not content_arg.strip():
@@ -721,6 +809,8 @@ def run_task(
                     "tool_out": tool_out,
                     "rejected": bool(not call or tool_out.startswith("ERROR:")),
                     "parse_note": parse_note,
+                    "done_reason": LAST_CHAT_METADATA.get("done_reason"),
+                    "prompt_tokens": int(LAST_CHAT_METADATA.get("prompt_eval_count") or 0),
                 })
 
             if passed:
@@ -817,6 +907,8 @@ def run_task(
         "tok_per_sec": tok_per_sec,
         "stop_reason": stop_reason,
         "self_pytest_verified": self_pytest_verified,
+        "request_errors": request_errors,
+        "wall_seconds": round(time.monotonic() - wall_start, 4),
         "clean_protocol": invalid_calls == 0 and protocol_warnings == 0,
         "edits_applied": edits_applied,
         "rejected_edits": rejected_edits,
@@ -825,7 +917,9 @@ def run_task(
     }
     if include_trace:
         result["trace"] = {
-            "pytest_verified": bool(passed),
+            "pytest_verified": bool(self_pytest_verified),
+            "self_pytest_verified": bool(self_pytest_verified),
+            "visible_passed": bool(visible_passed),
             "messages": messages,
             "turn_details": turn_details,
         }
@@ -837,7 +931,7 @@ def run_planning_task(task_dir: Path, prompt: str, model: str, timeout: int) -> 
         {"role": "system", "content": "You are Wumble. Give a concise, concrete engineering plan with exact files and steps."},
         {"role": "user", "content": prompt},
     ]
-    content, eval_count, eval_duration = chat(messages, model=model, timeout=timeout, num_ctx=4096, num_predict=1024)
+    content, eval_count, eval_duration = _call_chat(messages, model=model, timeout=timeout, num_ctx=4096, num_predict=1024)
     tok_per_sec = (eval_count / (eval_duration / 1e9)) if eval_duration > 0 else 0.0
     lower = content.lower()
     has_steps = any(k in lower for k in ("step", "1.", "- ", "cli", "argparse", "logging"))
@@ -894,12 +988,21 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--log-jsonl", type=Path, help="Optional per-task summary JSONL output path")
     parser.add_argument("--trace-jsonl", type=Path, help="Optional rich conversation/turn trace JSONL for SFT/DPO")
     parser.add_argument("--no-csv", action="store_true", help="Skip appending to results.csv")
+    parser.add_argument("--json-schema", action="store_true", help="Constrain Ollama outputs with the tool JSON schema (format field)")
+    parser.add_argument("--allow-append", action="store_true", help="Explicitly allow appending to existing --log-jsonl/--trace-jsonl files")
     return parser.parse_args()
 
 
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s | %(message)s")
     args = parse_args()
+    if not args.allow_append:
+        for out_path in (args.log_jsonl, args.trace_jsonl):
+            if out_path and out_path.exists() and out_path.stat().st_size > 0:
+                raise SystemExit(
+                    f"Refusing to overwrite/append existing non-empty output file: {out_path}. "
+                    "Use a fresh filename or pass --allow-append explicitly."
+                )
     manifest = load_task_manifest(args.tasks_root)
     if args.tasks:
         task_dirs = [args.tasks_root / name for name in args.tasks]
@@ -939,6 +1042,7 @@ def main() -> None:
     all_records = []
     trace_records = []
     git_commit = _git_revision()
+    git_dirty = _git_dirty()
     for seed in seeds:
         results = []
         for task_dir, prompt, is_planning in plan:
@@ -953,6 +1057,7 @@ def main() -> None:
                     pytest_timeout=args.pytest_timeout,
                     include_trace=bool(args.trace_jsonl),
                     hidden_tests_dir=(args.hidden_tests_root / task_dir.name if args.hidden_tests_root else None),
+                    response_format=(TOOL_JSON_SCHEMA if args.json_schema else None),
                 )
             if args.trace_jsonl and not is_planning:
                 trace = res.pop("trace")
@@ -963,8 +1068,13 @@ def main() -> None:
                     "temperature": args.temperature,
                     "task": task_dir.name,
                     "git_commit": git_commit,
+                    "git_dirty": git_dirty,
+                    "json_schema": bool(args.json_schema),
                     "prompt": prompt,
                     "passed": res["passed"],
+                    "self_pytest_verified": res["self_pytest_verified"],
+                    "request_errors": res["request_errors"],
+                    "wall_seconds": res["wall_seconds"],
                     "visible_passed": res["visible_passed"],
                     "hidden_verified": res["hidden_verified"],
                     "pytest_verified": trace["pytest_verified"],
@@ -983,7 +1093,7 @@ def main() -> None:
 
         summary = _summarize(results)
         summaries.append(summary["pass_rate"])
-        all_records.extend({"date": date.today().isoformat(), "model": args.model, "git_commit": git_commit, **r} for r in results)
+        all_records.extend({"date": date.today().isoformat(), "model": args.model, "git_commit": git_commit, "git_dirty": git_dirty, "json_schema": bool(args.json_schema), **r} for r in results)
         print(
             f"Summary (seed={seed}, {len(results)} tasks, skipped={skipped}): "
             f"pass_rate={summary['pass_rate']:.2f} clean_pass_rate={summary['clean_pass_rate']:.2f} "
@@ -1004,13 +1114,13 @@ def main() -> None:
 
     if args.log_jsonl:
         args.log_jsonl.parent.mkdir(parents=True, exist_ok=True)
-        with args.log_jsonl.open("a", encoding="utf-8", newline="\n") as f:
+        with args.log_jsonl.open("a" if args.allow_append else "w", encoding="utf-8", newline="\n") as f:
             for rec in all_records:
                 f.write(json.dumps(rec, ensure_ascii=False) + "\n")
 
     if args.trace_jsonl and trace_records:
         args.trace_jsonl.parent.mkdir(parents=True, exist_ok=True)
-        with args.trace_jsonl.open("a", encoding="utf-8", newline="\n") as f:
+        with args.trace_jsonl.open("a" if args.allow_append else "w", encoding="utf-8", newline="\n") as f:
             for rec in trace_records:
                 f.write(json.dumps(rec, ensure_ascii=False) + "\n")
 

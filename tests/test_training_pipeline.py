@@ -43,7 +43,7 @@ def test_curated_rollouts_and_sft_dpo_build(tmp_path):
         assert pair["rejected"][0]["role"] == "assistant"
         assert pair["chosen"][-1]["role"] == "assistant"
         assert pair["rejected"][-1]["role"] == "assistant"
-        assert pair["metadata"]["pair_level"] == "sequence"
+        assert pair["metadata"]["pair_level"] == "turn"
     task04_pairs = [p for p in dpo if p["metadata"]["task_id"] == "task_04_edge_cases"]
     assert len(task04_pairs) == 2  # 2 unique rejected sequences vs 1 clean chosen sequence
 

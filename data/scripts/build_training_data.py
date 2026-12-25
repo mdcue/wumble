@@ -1,10 +1,13 @@
-"""Build clean SFT traces and sequence-level DPO pairs from rich harness traces.
+"""Build clean SFT traces and exact-context turn-level DPO pairs from rich traces.
 
 Quality rules:
-- SFT only includes pytest-verified rollouts with ZERO rejected/invalid actions by
-  default, so early blind edits or test-edit attempts are not trained as targets.
-- DPO uses the exact shared initial prompt of a task and contrasts clean verified
-  passing continuations against failed or behaviorally dirty continuations.
+- Clean SFT only includes hidden/pytest-verified rollouts that the MODEL itself
+  verified via a non-rejected pytest tool call (never harness-only final_verify_passed).
+- SFT assistant targets are canonical compact JSON re-serialized from parsed tool
+  calls (no markdown fences, no multi-call tails, no fabricated assistant suffix).
+- SFT ends on the final real assistant tool call; trailing tool feedback is omitted.
+- DPO pairs share an IDENTICAL context prefix and contrast a single canonical clean
+  assistant call (chosen) against the raw bad assistant response (rejected).
 - Raw trace rows are content-deduplicated so repeated input files never overweight data.
 """
 import argparse
@@ -27,13 +30,31 @@ def _has_bad_turns(trace: dict) -> bool:
     )
 
 
+def _model_ran_passing_pytest(trace: dict) -> bool:
+    """True only when a non-rejected model pytest call passed (excludes auto/final verify)."""
+    if trace.get("self_pytest_verified") is True:
+        return True
+    if trace.get("stop_reason") != "pytest_passed":
+        return False
+    for turn in trace.get("turn_details", []):
+        call = turn.get("call")
+        if (
+            not turn.get("rejected")
+            and isinstance(call, dict)
+            and call.get("name") == "run_command"
+            and str((call.get("arguments") or {}).get("command", "")).strip().startswith("pytest")
+        ):
+            return True
+    return False
+
+
 def _is_clean_verified(trace: dict, require_hidden_verified: bool = False) -> bool:
     if require_hidden_verified and trace.get("hidden_verified") is not True:
         return False
     return (
         bool(trace.get("passed"))
-        and bool(trace.get("pytest_verified"))
-        and trace.get("stop_reason") in ("pytest_passed", "final_verify_passed")
+        and trace.get("stop_reason") == "pytest_passed"
+        and _model_ran_passing_pytest(trace)
         and not _has_bad_turns(trace)
     )
 
@@ -44,6 +65,8 @@ def _trace_fingerprint(trace: dict) -> str:
         "messages": trace.get("messages"),
         "passed": trace.get("passed"),
         "hidden_verified": trace.get("hidden_verified"),
+        "stop_reason": trace.get("stop_reason"),
+        "responses": [t.get("response") for t in trace.get("turn_details", [])],
         "turns": [t.get("turn") for t in trace.get("turn_details", [])],
     }
     return hashlib.sha256(json.dumps(payload, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
@@ -73,21 +96,64 @@ def load_trace_records(paths: list[Path]) -> tuple[list[dict], int]:
     return records, raw_count
 
 
-def _messages_ending_in_assistant(trace: dict) -> list[dict]:
-    # Collapse consecutive user/tool-feedback messages so chat templates receive
-    # strict system/user/assistant alternation.
-    messages: list[dict] = []
-    for msg in trace["messages"]:
-        if msg.get("role") == "user" and messages and messages[-1].get("role") == "user":
-            messages[-1] = {
+def _collapse_user_messages(messages: list[dict]) -> list[dict]:
+    """Merge consecutive user feedback messages for strict chat-role alternation."""
+    collapsed: list[dict] = []
+    for msg in messages:
+        item = dict(msg)
+        if item.get("role") == "user" and collapsed and collapsed[-1].get("role") == "user":
+            collapsed[-1] = {
                 "role": "user",
-                "content": messages[-1]["content"] + "\n\n" + msg["content"],
+                "content": str(collapsed[-1].get("content", "")) + "\n\n" + str(item.get("content", "")),
             }
         else:
-            messages.append(dict(msg))
-    if not messages or messages[-1].get("role") != "assistant":
-        messages.append({"role": "assistant", "content": "Verified with pytest; task complete."})
-    return messages
+            collapsed.append(item)
+    return collapsed
+
+
+def _canonical_call_json(call: dict) -> str | None:
+    if not isinstance(call, dict) or not isinstance(call.get("name"), str):
+        return None
+    args = call.get("arguments")
+    if args is None:
+        args = {}
+    if not isinstance(args, dict):
+        return None
+    return json.dumps({"name": call["name"], "arguments": args}, ensure_ascii=False, separators=(",", ":"))
+
+
+def _canonical_sft_messages(trace: dict) -> tuple[list[dict] | None, str]:
+    """Rebuild messages from exact per-turn contexts + canonical assistant JSON calls.
+
+    Ends on the final assistant tool call (never appends a fabricated assistant reply).
+    Reconstructing from turn_details[i].context guarantees tool feedback matches what
+    the model actually saw even when the raw response had markdown fences.
+    """
+    turns = trace.get("turn_details", [])
+    if not turns:
+        return None, "missing_turn_details"
+    first_ctx = turns[0].get("context")
+    if not isinstance(first_ctx, list) or not first_ctx:
+        return None, "missing_turn_context"
+
+    out = _collapse_user_messages(first_ctx)
+    for i, turn in enumerate(turns):
+        canonical = _canonical_call_json(turn.get("call"))
+        if canonical is None:
+            return None, "unparseable_assistant_turn"
+        out.append({"role": "assistant", "content": canonical})
+        if i + 1 < len(turns):
+            ctx_len = len(turn.get("context") or [])
+            next_raw = turns[i + 1].get("context") or []
+            # Raw next context = prior context + this assistant message + user feedback messages.
+            feedback_msgs = next_raw[ctx_len + 1:] if len(next_raw) > ctx_len else []
+            if not feedback_msgs:
+                return None, "missing_tool_feedback_in_trace"
+            out = _collapse_user_messages(out + [dict(m) for m in feedback_msgs])
+
+    if not out or out[-1].get("role") != "assistant":
+        return None, "sft_did_not_end_in_assistant"
+    return out, "ok"
 
 
 def build_sft_record(
@@ -97,11 +163,15 @@ def build_sft_record(
 ) -> tuple[dict | None, str]:
     if require_hidden_verified and trace.get("hidden_verified") is not True:
         return None, "hidden_tests_not_verified"
-    if not (trace.get("passed") and trace.get("pytest_verified")):
+    if not trace.get("passed"):
         return None, "not_pytest_verified"
     if clean_only and _has_bad_turns(trace):
         return None, "contains_rejected_or_protocol_deviations"
-    messages = _messages_ending_in_assistant(trace)
+    if trace.get("stop_reason") != "pytest_passed" or not _model_ran_passing_pytest(trace):
+        return None, "not_model_pytest_verified"
+    messages, reason = _canonical_sft_messages(trace)
+    if messages is None:
+        return None, reason
     candidate = {
         "messages": messages,
         "metadata": {"task_id": trace["task"], "verified": True},
@@ -119,27 +189,42 @@ def build_dpo_pairs(
     max_pairs_per_context: int = 32,
     require_hidden_verified: bool = False,
 ) -> list[dict]:
-    """Sequence-level conversational DPO pairs sharing an identical initial prompt."""
+    """Exact-context turn-level DPO pairs (single assistant tool call per side).
+
+    chosen is canonical JSON from a clean verified rollout at this exact context.
+    rejected is the raw bad assistant output at the exact same context, so DPO
+    directly penalizes fences, invalid JSON, blind edits, and other rejected calls.
+    """
     buckets: dict[tuple[str, str], dict] = {}
     for trace in traces:
-        full_messages = trace["messages"]
-        if len(full_messages) < 2 or full_messages[0].get("role") not in ("system", "user"):
-            continue
-        prompt_msgs = [dict(m) for m in full_messages[:2]]
-        prompt_key = json.dumps(prompt_msgs, sort_keys=True, ensure_ascii=False)
-        bucket = buckets.setdefault((trace["task"], prompt_key), {
-            "prompt": prompt_msgs, "chosen": {}, "rejected": {},
-        })
-
         clean = _is_clean_verified(trace, require_hidden_verified=require_hidden_verified)
-        has_bad = _has_bad_turns(trace)
-        failed = not (trace.get("passed") and trace.get("pytest_verified"))
-        continuation = _messages_ending_in_assistant(trace)[2:]
-        seq_key = _sequence_key(continuation)
-        if clean:
-            bucket["chosen"].setdefault(seq_key, {"messages": continuation, "model": trace.get("model", "unknown")})
-        elif failed or has_bad:
-            bucket["rejected"].setdefault(seq_key, {"messages": continuation, "model": trace.get("model", "unknown")})
+        task = trace.get("task", "unknown")
+        for turn in trace.get("turn_details", []):
+            ctx = turn.get("context")
+            if not isinstance(ctx, list) or not ctx:
+                continue
+            prompt_msgs = _collapse_user_messages(ctx)
+            if prompt_msgs[-1].get("role") != "user":
+                continue
+            ctx_key = json.dumps(prompt_msgs, sort_keys=True, ensure_ascii=False)
+            bucket = buckets.setdefault((task, ctx_key), {
+                "prompt": prompt_msgs, "chosen": {}, "rejected": {},
+            })
+
+            parse_note = turn.get("parse_note", "ok")
+            canonical = _canonical_call_json(turn.get("call"))
+            is_clean_turn = (
+                not turn.get("rejected")
+                and parse_note in ("", "ok")
+                and canonical is not None
+            )
+            if clean and is_clean_turn:
+                bucket["chosen"].setdefault(canonical, trace.get("model", "unknown"))
+
+            bad_turn = bool(turn.get("rejected")) or parse_note not in ("", "ok")
+            raw_resp = str(turn.get("response") or "").strip()
+            if bad_turn and raw_resp:
+                bucket["rejected"].setdefault(raw_resp, trace.get("model", "unknown"))
 
     pairs = []
     for (task, _), bucket in sorted(buckets.items(), key=lambda kv: kv[0][1]):
@@ -148,17 +233,15 @@ def build_dpo_pairs(
             for rejected_key in sorted(bucket["rejected"]):
                 if chosen_key == rejected_key:
                     continue
-                chosen = bucket["chosen"][chosen_key]
-                rejected = bucket["rejected"][rejected_key]
                 pairs.append({
                     "prompt": bucket["prompt"],
-                    "chosen": chosen["messages"],
-                    "rejected": rejected["messages"],
+                    "chosen": [{"role": "assistant", "content": chosen_key}],
+                    "rejected": [{"role": "assistant", "content": rejected_key}],
                     "metadata": {
                         "task_id": task,
-                        "pair_level": "sequence",
-                        "chosen_model": chosen["model"],
-                        "rejected_model": rejected["model"],
+                        "pair_level": "turn",
+                        "chosen_model": bucket["chosen"][chosen_key],
+                        "rejected_model": bucket["rejected"][rejected_key],
                     },
                 })
                 count += 1
@@ -167,7 +250,6 @@ def build_dpo_pairs(
             if count >= max_pairs_per_context:
                 break
     return pairs
-
 
 def load_manifest_task_ids(path: Path) -> set[str]:
     items = json.loads(path.read_text(encoding="utf-8-sig"))
@@ -180,7 +262,7 @@ def build_datasets(
     dpo_output: Path,
     stats_output: Path,
     clean_only_sft: bool = True,
-    max_dpo_per_context: int = 32,
+    max_dpo_per_context: int = 8,
     allowed_task_ids: set[str] | None = None,
     forbidden_task_ids: set[str] | None = None,
     require_hidden_verified: bool = False,
@@ -260,7 +342,7 @@ def main() -> None:
     parser.add_argument("--dpo-output", type=Path, default=REPO_ROOT / "data" / "dpo_pairs.jsonl")
     parser.add_argument("--stats", type=Path, default=REPO_ROOT / "benchmarks" / "training_dataset_stats.json")
     parser.add_argument("--allow-dirty-sft", action="store_true")
-    parser.add_argument("--max-dpo-per-context", type=int, default=32)
+    parser.add_argument("--max-dpo-per-context", type=int, default=8)
     parser.add_argument("--train-tasks-manifest", type=Path, help="Only allow trace task IDs listed in this tasks.json")
     parser.add_argument("--holdout-tasks-manifest", type=Path, help="Hard-fail if any trace has a task ID in this holdout tasks.json")
     parser.add_argument("--require-hidden-verified", action="store_true", help="Require hidden_verified=True for SFT and DPO chosen")
