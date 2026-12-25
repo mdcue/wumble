@@ -1,0 +1,24 @@
+{
+  "input_files": [
+    "D:\\wumble\\data\\curated_train_suite_traces.jsonl",
+    "D:\\wumble\\data\\suite_train_traces_sample_qwen2.5-coder_7b.jsonl",
+    "D:\\wumble\\data\\suite_train_traces_sample_wumble-4k_latest.jsonl",
+    "D:\\wumble\\data\\suite_train_traces_temp0_qwen2.5-coder_7b.jsonl",
+    "D:\\wumble\\data\\suite_train_traces_temp0_wumble-4k_latest.jsonl"
+  ],
+  "raw_input_rows": 112,
+  "filtered_non_train_rows": 0,
+  "input_trace_rows": 111,
+  "clean_only_sft": true,
+  "require_hidden_verified": true,
+  "train_manifest_filter_applied": true,
+  "holdout_manifest_guard_applied": true,
+  "sft_kept_rows": 40,
+  "sft_dropped_rows": 71,
+  "sft_drop_reasons": {
+    "contains_rejected_or_protocol_deviations": 32,
+    "hidden_tests_not_verified": 39
+  },
+  "dpo_pair_rows": 164,
+  "sft_approx_tokens": 18789
+}
