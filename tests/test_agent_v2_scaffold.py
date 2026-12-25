@@ -176,3 +176,21 @@ def test_builder_accepts_clean_agent_v2_finish_traces(tmp_path, monkeypatch):
     assert json.loads(row["messages"][-1]["content"]) == {"name": "finish", "arguments": {}}
     roles = [m["role"] for m in row["messages"]]
     assert roles == ["system", "user", "assistant", "user", "assistant", "user", "assistant"]
+
+
+def test_agent_v2_pass_feedback_requires_full_prompt_rule_audit(monkeypatch):
+    fixture = REPO_TASKS / "task_02_bugfix"
+    scripted = ScriptedChat([
+        tc("edit_file", path="calc.py", old="        return hi - 1", new="        return hi"),
+        tc("run_command", command="pytest"),
+        tc("finish"),
+    ])
+    monkeypatch.setattr(harness, "chat", scripted)
+    result = harness.run_task(fixture, "Fix clamp()", "fake", 8, 30, agent_v2=True, include_trace=True)
+    assert result["passed"] is True
+    ctx_at_finish = result["trace"]["turn_details"][-1]["context"]
+    pass_feedback = ctx_at_finish[-1]["content"]
+    assert "visible tests only" in pass_feedback
+    assert "clamping" in pass_feedback
+    assert "Do not make speculative" not in pass_feedback
+    assert "EVERY stated rule" in harness.SYSTEM_PROMPT_AGENT_V2

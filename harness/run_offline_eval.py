@@ -69,11 +69,11 @@ SYSTEM_PROMPT_AGENT_V2 = (
     'or {"name":"finish","arguments":{}}. '
     "Rules: file contents included in the user message are ALREADY read; do not re-read them while unchanged. "
     "Copy 'old' verbatim from current file content and use 'old' as existing code, 'new' as fixed code. "
-    "Make the smallest line/block edit; NEVER rename function or parameter names, NEVER assume a list input is a string "
+    "Make a clean minimal edit that fully implements EVERY stated rule (including numeric bounds/clamping and edge cases); NEVER rename function or parameter names, NEVER assume a list input is a string "
     "(do not call .split() on a parameter whose type you have not verified), never edit test_*.py, and never append "
     "__main__ test blocks to source files. Run pytest after editing. When visible pytest passes, check the explicit "
     "requirements and edge cases in the task prompt; edit and re-run pytest only if a stated requirement is unmet, "
-    "then call finish."
+    "implement EVERY stated rule even when visible tests do not cover it, then call finish."
 )
 
 TOOL_JSON_SCHEMA_AGENT_V2: dict = json.loads(json.dumps(TOOL_JSON_SCHEMA))
@@ -870,10 +870,12 @@ def run_task(
                                     if first_visible_pass_turn is None:
                                         first_visible_pass_turn = turn
                                     tool_out += (
-                                        "\nVisible pytest PASSED. Do not make speculative edits to passing code. "
-                                        "Audit the explicit task prompt for stated requirements and edge cases "
-                                        "(parameter types/signatures, empty/zero/negative/oversized inputs). "
-                                        "If all are met, call finish NOW; otherwise make one minimal edit and run pytest again."
+                                        "\nVisible pytest PASSED (visible tests only). Before calling finish, verify EVERY explicit rule "
+                                        "in the original task prompt, not only visible assertions: numeric bounds/clamping ranges, "
+                                        "parameter types and unchanged parameter names, non-mutation where stated, and stated edge values "
+                                        "(empty, 0, negative, oversized inputs). Visible tests can omit rules that other checks enforce. "
+                                        "If ANY stated rule is missing from the current code on disk, make one minimal edit to add it and run "
+                                        "pytest again. Call finish only after every stated rule is implemented."
                                     )
                                 elif hidden_candidate_passes():
                                     passed = True
