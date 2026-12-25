@@ -175,6 +175,7 @@ def chat(
     num_predict: int | None = None,
     keep_alive: str | None = None,
     response_format: dict | str | None = None,
+    repeat_penalty: float | None = None,
 ) -> tuple[str, int, int]:
     LAST_CHAT_METADATA.clear()
     payload: dict = {"model": model, "stream": False, "messages": messages}
@@ -191,6 +192,8 @@ def chat(
         options["num_ctx"] = num_ctx
     if num_predict is not None:
         options["num_predict"] = num_predict
+    if repeat_penalty is not None:
+        options["repeat_penalty"] = repeat_penalty
     if options:
         payload["options"] = options
     req = request.Request(
@@ -546,6 +549,7 @@ def run_task(
     agent_v2: bool = False,
     agent_v2_preload_chars: int = 6000,
     agent_v2_audit_turns: int = 3,
+    repeat_penalty: float | None = None,
 ) -> dict:
     invalid_calls = 0
     protocol_warnings = 0
@@ -574,6 +578,10 @@ def run_task(
     attempted_edit_patches: set[tuple[str, str, str]] = set()
     turn_details: list[dict] = []
     request_errors = 0
+    noop_identical_turns = 0
+    finish_rejected_turns = 0
+    finish_accepted = False
+    length_truncated_turns = 0
     wall_start = time.monotonic()
 
     with tempfile.TemporaryDirectory(prefix=f"wumble_{task_dir.name}_") as tmp:
@@ -627,6 +635,7 @@ def run_task(
                     num_predict=num_predict,
                     keep_alive=keep_alive,
                     response_format=response_format,
+                    repeat_penalty=repeat_penalty,
                 )
             except (HTTPError, URLError, TimeoutError, OSError, ValueError) as exc:
                 request_errors += 1
@@ -643,6 +652,8 @@ def run_task(
                     f"ERROR: model request failed ({type(exc).__name__}: {detail}). "
                     "Do not repeat an identical long patch; output ONE shorter valid JSON tool call."
                 )
+            if LAST_CHAT_METADATA.get("done_reason") == "length":
+                length_truncated_turns += 1
             total_tokens += eval_count
             total_ns += eval_duration
             context_before = [dict(m) for m in messages]
@@ -794,11 +805,30 @@ def run_task(
                                         if last_pytest_failure else ""
                                     )
                                     if norm_old == norm_new:
-                                        tool_out = (
-                                            "ERROR: old and new are identical; no change made. 'new' must change part of 'old'. "
-                                            "Pick only the specific line(s) causing the failure below and change them."
-                                            f"\nCurrent content:\n{file_ctx}{pytest_ctx}"
-                                        )
+                                        noop_identical_turns += 1
+                                        if agent_v2 and visible_passed:
+                                            tool_out = (
+                                                "ERROR: old and new are identical; no change made. The file on disk ALREADY contains your 'new' text "
+                                                "and visible pytest is currently passing. Choose ONE action next, never repeat this unchanged edit:\n"
+                                                "1) If the current code on disk ALREADY implements EVERY stated rule in the original task prompt, "
+                                                'call finish now: {"name":"finish","arguments":{}}.\n'
+                                                "2) If a specific stated rule IS still missing, call edit_file with a SHORT 'old' of just 1-3 exact lines "
+                                                "copied verbatim from Current content and a 'new' that ACTUALLY DIFFERS from 'old' by adding/fixing that rule. "
+                                                "Never delete working logic to add a rule; only add or adjust the missing part.\n"
+                                                "Example of a differing one-line edit: old='    return total' -> new='    return max(0, total)'.\n"
+                                                f"Current content:\n{file_ctx}"
+                                            )
+                                        else:
+                                            tool_out = (
+                                                "ERROR: old and new are identical; no change made. 'new' must change part of 'old'."
+                                                + (
+                                                    " Copy 1-3 exact lines from Current content as 'old' and change the specific broken operator/expression "
+                                                    "in 'new' (example: old='    return x - 1' -> new='    return x + 1'). Do not send an unchanged block."
+                                                    if agent_v2 else
+                                                    " Pick only the specific line(s) causing the failure below and change them."
+                                                )
+                                                + f"\nCurrent content:\n{file_ctx}{pytest_ctx}"
+                                            )
                                     elif ambiguous_partial:
                                         tool_out = (
                                             f"ERROR: indented snippet in {norm_path} is only a partial line, which risks splicing into a larger expression. "
@@ -891,6 +921,7 @@ def run_task(
                         dirty_since_test = False
                         if not pytest_ok:
                             non_progress += 1
+                            finish_rejected_turns += 1
                             tool_out = (
                                 "ERROR: finish rejected — visible pytest is still failing. "
                                 "Fix the failure and run pytest yourself before calling finish.\n"
@@ -900,6 +931,7 @@ def run_task(
                             visible_passed = True
                             hidden_ok = hidden_candidate_passes()
                             passed = bool(hidden_ok)
+                            finish_accepted = True
                             stop_reason = "finish_passed" if passed else "finish_failed"
                             tool_out = "Finish recorded."
                     else:
@@ -1010,13 +1042,13 @@ def run_task(
                 visible_passed = True
                 hidden_ok = hidden_candidate_passes()
                 passed = bool(hidden_ok)
-                if stop_reason != "stall_cap":
+                if stop_reason not in ("stall_cap", "audit_budget_exhausted"):
                     stop_reason = "final_verify_passed" if passed else "finish_failed"
             else:
                 visible_passed = False
                 hidden_verified = False if hidden_tests_dir is not None else None
                 passed = False
-                if stop_reason != "stall_cap":
+                if stop_reason not in ("stall_cap", "audit_budget_exhausted"):
                     stop_reason = "final_verify_failed"
         elif not agent_v2 and not passed and dirty_since_test and stop_reason != "hidden_verify_failed":
             pytest_out, pytest_ok = _run_pytest(work_dir, protected_hashes, pytest_timeout)
@@ -1054,6 +1086,10 @@ def run_task(
         "self_pytest_verified": effective_self_pytest,
         "agent_v2": bool(agent_v2),
         "request_errors": request_errors,
+        "finish_accepted": bool(finish_accepted),
+        "finish_rejected_turns": finish_rejected_turns,
+        "noop_identical_turns": noop_identical_turns,
+        "length_truncated_turns": length_truncated_turns,
         "wall_seconds": round(time.monotonic() - wall_start, 4),
         "clean_protocol": invalid_calls == 0 and protocol_warnings == 0,
         "edits_applied": edits_applied,
@@ -1123,6 +1159,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--max-auto-tests", type=int, default=3, help="Auto-pytest budget before stall_cap stop")
     parser.add_argument("--num-ctx", type=int, default=None, help="Ollama num_ctx override")
     parser.add_argument("--num-predict", type=int, default=None, help="Ollama num_predict cap per turn")
+    parser.add_argument("--repeat-penalty", type=float, default=None, help="Optional Ollama repeat_penalty override (e.g. 1.15)")
     parser.add_argument("--keep-alive", type=str, default=None, help="Ollama keep_alive duration (e.g. 10m)")
     parser.add_argument("--seeds", nargs="+", type=int, help="Ollama seeds to run for multi-seed variance")
     parser.add_argument("--temperature", type=float, help="Override model temperature (omit to inherit Modelfile)")
@@ -1202,6 +1239,7 @@ def main() -> None:
                     task_dir, prompt=prompt, model=args.model, max_turns=args.max_turns,
                     timeout=args.timeout, seed=seed, temperature=args.temperature,
                     num_ctx=args.num_ctx, num_predict=args.num_predict, keep_alive=args.keep_alive,
+                    repeat_penalty=args.repeat_penalty,
                     max_stalls=args.max_stalls, max_auto_tests=args.max_auto_tests,
                     pytest_timeout=args.pytest_timeout,
                     include_trace=bool(args.trace_jsonl),
@@ -1249,7 +1287,7 @@ def main() -> None:
 
         summary = _summarize(results)
         summaries.append(summary["pass_rate"])
-        all_records.extend({"date": date.today().isoformat(), "model": args.model, "git_commit": git_commit, "git_dirty": git_dirty, "json_schema": bool(args.json_schema), "agent_v2": bool(args.agent_v2), **r} for r in results)
+        all_records.extend({"date": date.today().isoformat(), "model": args.model, "git_commit": git_commit, "git_dirty": git_dirty, "json_schema": bool(args.json_schema), "agent_v2": bool(args.agent_v2), "repeat_penalty": args.repeat_penalty, **r} for r in results)
         print(
             f"Summary (seed={seed}, {len(results)} tasks, skipped={skipped}): "
             f"pass_rate={summary['pass_rate']:.2f} clean_pass_rate={summary['clean_pass_rate']:.2f} "
