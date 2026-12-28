@@ -311,6 +311,33 @@ def _compiles_python(source: str, filename: Path) -> tuple[bool, str]:
         return False, f"{exc.msg} (line {exc.lineno})"
 
 
+def _source_pollution_error(rel_path: str, original_text: str, updated_text: str) -> str:
+    if not rel_path.endswith(".py") or rel_path.startswith("test_") or "/test_" in rel_path:
+        return ""
+    import ast
+    try:
+        orig_tree = ast.parse(original_text)
+        new_tree = ast.parse(updated_text)
+    except SyntaxError:
+        return ""
+    orig_asserts = sum(1 for n in ast.walk(orig_tree) if isinstance(n, ast.Assert))
+    new_asserts = sum(1 for n in ast.walk(new_tree) if isinstance(n, ast.Assert))
+    if new_asserts > orig_asserts:
+        return f"ERROR: rejected edit to '{rel_path}'; do not add assert statements to source files."
+    orig_defs = {
+        n.name for n in orig_tree.body
+        if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))
+    }
+    added_defs = [
+        n.name for n in new_tree.body
+        if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name not in orig_defs
+    ]
+    if added_defs:
+        names = ", ".join(sorted(added_defs))
+        return f"ERROR: rejected edit to '{rel_path}'; do not add unrequested top-level functions ({names})."
+    return ""
+
+
 def _guarded_edit_result(text: str, norm_old: str, norm_new: str, target: Path) -> tuple[str | None, str]:
     candidate = text.replace(norm_old, norm_new, 1)
     note = ""
@@ -777,8 +804,12 @@ def run_task(
                                             tool_out = note_or_err
                                         else:
                                             attempted_edit_patches.add(patch_key)
-                                            target.write_text(updated, encoding="utf-8")
-                                            tool_out = f"Wrote file '{norm_path}' (full replacement{note_or_err}). Next, run pytest via run_command."
+                                            poll_err = _source_pollution_error(norm_path, text, updated)
+                                            if poll_err:
+                                                tool_out = poll_err
+                                            else:
+                                                target.write_text(updated, encoding="utf-8")
+                                                tool_out = f"Wrote file '{norm_path}' (full replacement{note_or_err}). Next, run pytest via run_command."
                             else:
                                 old = args.get("old", "")
                                 new = args.get("new", "")
@@ -858,8 +889,12 @@ def run_task(
                                             if updated is None:
                                                 tool_out = f"{note_or_err}{pytest_ctx}"
                                             else:
-                                                target.write_text(updated, encoding="utf-8")
-                                                tool_out = f"Updated file '{norm_path}' (1 replacement{note_or_err}). Next, run pytest via run_command."
+                                                poll_err = _source_pollution_error(norm_path, text, updated)
+                                                if poll_err:
+                                                    tool_out = poll_err
+                                                else:
+                                                    target.write_text(updated, encoding="utf-8")
+                                                    tool_out = f"Updated file '{norm_path}' (1 replacement{note_or_err}). Next, run pytest via run_command."
 
                         if tool_out.startswith("ERROR:"):
                             rejected_edits += 1
