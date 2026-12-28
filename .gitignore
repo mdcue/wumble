@@ -14,3 +14,4 @@ train_local/
 /task_inspect.txt
 
 eval_artifacts/
+archive/
