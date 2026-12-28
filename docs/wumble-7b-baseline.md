@@ -47,3 +47,7 @@ System-prompt-only guardrails are insufficient for `wumble-7b-base` on agentic h
 ## Diagnostic Note: task_val_04_window_max (2026-12-28)
 - Root cause: `wumble-7b-base` clamps `k = len(nums)` when `k > len(nums)` (failing `sliding_max([5], 3) == []` in `test_window.py`) and loops on `out = ...` edits instead of removing the clamp.
 - Decision: No harness workaround or `test_7b_locked` changes; `0.750` remains the recorded `val_7b` baseline.
+
+## Progress Review & Updated Plan (2026-12-28)
+- Rating: 8.5/10 — strong leak hygiene, 57/57 tests, and empirical root-cause isolation on `task_val_04_window_max`; docked for `audit_budget_exhausted` contract churn and PowerShell paste friction.
+- Updated plan: (1) keep `audit_budget_exhausted` enum intact and add telemetry separately if needed; (2) use LF-safe UTF-8 script writes to avoid indentation/CRLF churn; (3) keep `0.750` `val_7b` baseline and feed `k > len(nums)` / no-op loops into local `train_local/` data only; (4) run `test_7b_locked` once on a clean `main` commit when freezing a candidate.
