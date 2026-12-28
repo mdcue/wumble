@@ -17,3 +17,13 @@
 
 ## Leak-Proof Boundaries
 - Untracked locally: `train_local/`, `eval_local/`, `.jsonl` logs, and `7b_splits/` (`val_7b`, `test_7b_locked`).
+
+## v2 Prompt Ablation & 4k Comparison (2026-12-28)
+- `wumble-7b-base` (v2 stricter prompt, 3 seeds): `mean=0.583` (`rates=[0.5, 0.5, 0.75]`), `invalid_tool_rate=0.00`, ~24.6–25.4 tok/s.
+  - Prompt-only rules did not eliminate inline `assert` injection or `sliding_max` clamping (`k > len(nums)`).
+  - Introduced unrequested helper functions (`clamp`, `normalize_header_non_mutate`) on `task_val_03_header_norm` (seed 1).
+- `wumble-4k:v2` (`val_7b`, 1 seed): `pass_rate=0.50`, `invalid_tool_rate=0.00`, `108.0 tok/s` (~4.3x faster, no inline `assert`s).
+  - Failed `task_val_03_header_norm` (returned `None` instead of `""`) and `task_val_04_window_max` (returned `nums` instead of `[]`).
+
+## Takeaway
+System-prompt-only guardrails are insufficient for `wumble-7b-base` on agentic hygiene. Next leverage points are harness-level enforcement (diff/assert rejection, auto-stop on no-op repeat) and/or SFT/DPO on clean, verified trajectories.
