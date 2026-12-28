@@ -40,3 +40,6 @@ System-prompt-only guardrails are insufficient for `wumble-7b-base` on agentic h
 
 ## Audit Stop-Reason Refinement (2026-12-28)
 - Updated `harness/run_offline_eval.py` so `audit_budget_exhausted` resolves to `audit_budget_exhausted_passed` or `audit_budget_exhausted_failed` after final verification instead of collapsing passing runs into a generic failure-looking label.
+
+## Contract Note (2026-12-28)
+- Kept `stop_reason == "audit_budget_exhausted"` intact to preserve `test_agent_v2_audit_budget_stop_reason_not_mislabeled_as_finish`; use `passed` alongside `stop_reason` to distinguish passing vs. failing audit-exhausted runs.
