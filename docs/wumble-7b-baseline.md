@@ -27,3 +27,8 @@
 
 ## Takeaway
 System-prompt-only guardrails are insufficient for `wumble-7b-base` on agentic hygiene. Next leverage points are harness-level enforcement (diff/assert rejection, auto-stop on no-op repeat) and/or SFT/DPO on clean, verified trajectories.
+
+## Guarded Harness Run (2026-12-28, commit 7985fa6)
+- Added AST-based `_source_pollution_error` to `harness/run_offline_eval.py` (rejects new `assert`s and unrequested top-level functions in non-test `.py` edits).
+- `wumble-7b-base` (`val_7b`, 3 seeds): `mean=0.750`, `std=0.000`, `rates=[0.75, 0.75, 0.75]`, `invalid_tool_rate=0.00`.
+- Remaining failure: `task_val_04_window_max` (`k > len(nums)` clamping/returning `[max(nums)]`).
