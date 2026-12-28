@@ -37,3 +37,6 @@ System-prompt-only guardrails are insufficient for `wumble-7b-base` on agentic h
 - Deferred 7B fine-tuning/SFT; prioritized deterministic harness guards and unit tests first.
 - Hardened `_source_pollution_error` path/test-file detection (handles nested paths, `*_test.py`, and `tests/` directories) and expanded regression tests.
 - `test_7b_locked` remains untouched until a candidate model or harness change is ready for final gating.
+
+## Audit Stop-Reason Refinement (2026-12-28)
+- Updated `harness/run_offline_eval.py` so `audit_budget_exhausted` resolves to `audit_budget_exhausted_passed` or `audit_budget_exhausted_failed` after final verification instead of collapsing passing runs into a generic failure-looking label.
