@@ -312,7 +312,11 @@ def _compiles_python(source: str, filename: Path) -> tuple[bool, str]:
 
 
 def _source_pollution_error(rel_path: str, original_text: str, updated_text: str) -> str:
-    if not rel_path.endswith(".py") or rel_path.startswith("test_") or "/test_" in rel_path:
+    norm = rel_path.replace("\\", "/").lstrip("./")
+    parts = [part for part in norm.split("/") if part]
+    leaf = parts[-1] if parts else ""
+    is_test = leaf.startswith("test_") or leaf.endswith("_test.py") or "tests" in parts[:-1]
+    if not norm.endswith(".py") or is_test:
         return ""
     import ast
     try:

@@ -32,3 +32,8 @@ System-prompt-only guardrails are insufficient for `wumble-7b-base` on agentic h
 - Added AST-based `_source_pollution_error` to `harness/run_offline_eval.py` (rejects new `assert`s and unrequested top-level functions in non-test `.py` edits).
 - `wumble-7b-base` (`val_7b`, 3 seeds): `mean=0.750`, `std=0.000`, `rates=[0.75, 0.75, 0.75]`, `invalid_tool_rate=0.00`.
 - Remaining failure: `task_val_04_window_max` (`k > len(nums)` clamping/returning `[max(nums)]`).
+
+## Decision & Next Gate (2026-12-28)
+- Deferred 7B fine-tuning/SFT; prioritized deterministic harness guards and unit tests first.
+- Hardened `_source_pollution_error` path/test-file detection (handles nested paths, `*_test.py`, and `tests/` directories) and expanded regression tests.
+- `test_7b_locked` remains untouched until a candidate model or harness change is ready for final gating.
