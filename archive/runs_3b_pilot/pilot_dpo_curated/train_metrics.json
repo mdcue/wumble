@@ -1,0 +1,20 @@
+{
+  "stage": "dpo",
+  "epochs": 1,
+  "lr": 1e-05,
+  "max_seq_len": 1024,
+  "lora_r": 16,
+  "lora_alpha": 32,
+  "base_model": "Qwen/Qwen2.5-Coder-3B-Instruct",
+  "init_adapter": "/mnt/d/wumble/train_local/runs/pilot_sft_curated/checkpoint-epoch-1",
+  "dataset": "/mnt/d/wumble/train_local/dpo_train_plus_curated_norm_v3.json",
+  "dataset_sha256": "b7fbc16a19c1308becbdac3689c47b27e65ced3c93369060c4329e09b071523b",
+  "history": [
+    {
+      "epoch": 1,
+      "avg_loss": 0.4893,
+      "wall_minutes_so_far": 27.59
+    }
+  ],
+  "wall_minutes": 27.61
+}

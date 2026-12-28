@@ -1,0 +1,20 @@
+{
+  "stage": "sft",
+  "epochs": 1,
+  "lr": 0.00015,
+  "max_seq_len": 1024,
+  "lora_r": 16,
+  "lora_alpha": 32,
+  "base_model": "Qwen/Qwen2.5-Coder-3B-Instruct",
+  "init_adapter": null,
+  "dataset": "/mnt/d/wumble/train_local/sft_curated_messages_sys.json",
+  "dataset_sha256": "f25cab999d1f137d8050610dc1a4710266b0a3219c983c42f9bfbb4bf9a9c88d",
+  "history": [
+    {
+      "epoch": 1,
+      "avg_loss": 0.53551,
+      "wall_minutes_so_far": 1.75
+    }
+  ],
+  "wall_minutes": 1.77
+}
