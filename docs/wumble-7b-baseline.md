@@ -43,3 +43,7 @@ System-prompt-only guardrails are insufficient for `wumble-7b-base` on agentic h
 
 ## Contract Note (2026-12-28)
 - Kept `stop_reason == "audit_budget_exhausted"` intact to preserve `test_agent_v2_audit_budget_stop_reason_not_mislabeled_as_finish`; use `passed` alongside `stop_reason` to distinguish passing vs. failing audit-exhausted runs.
+
+## Diagnostic Note: task_val_04_window_max (2026-12-28)
+- Root cause: `wumble-7b-base` clamps `k = len(nums)` when `k > len(nums)` (failing `sliding_max([5], 3) == []` in `test_window.py`) and loops on `out = ...` edits instead of removing the clamp.
+- Decision: No harness workaround or `test_7b_locked` changes; `0.750` remains the recorded `val_7b` baseline.
