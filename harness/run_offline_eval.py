@@ -1081,17 +1081,13 @@ def run_task(
                 visible_passed = True
                 hidden_ok = hidden_candidate_passes()
                 passed = bool(hidden_ok)
-                if stop_reason == "audit_budget_exhausted":
-                    stop_reason = "audit_budget_exhausted_passed" if passed else "audit_budget_exhausted_failed"
-                elif stop_reason != "stall_cap":
+                if stop_reason not in ("stall_cap", "audit_budget_exhausted"):
                     stop_reason = "final_verify_passed" if passed else "finish_failed"
             else:
                 visible_passed = False
                 hidden_verified = False if hidden_tests_dir is not None else None
                 passed = False
-                if stop_reason == "audit_budget_exhausted":
-                    stop_reason = "audit_budget_exhausted_failed"
-                elif stop_reason != "stall_cap":
+                if stop_reason not in ("stall_cap", "audit_budget_exhausted"):
                     stop_reason = "final_verify_failed"
         elif not agent_v2 and not passed and dirty_since_test and stop_reason != "hidden_verify_failed":
             pytest_out, pytest_ok = _run_pytest(work_dir, protected_hashes, pytest_timeout)
