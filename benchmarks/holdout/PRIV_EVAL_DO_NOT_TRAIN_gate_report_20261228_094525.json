@@ -1,0 +1,143 @@
+{
+  "suite": "private_holdout_32 (task_ph_*, one-time fresh gate)",
+  "control": "wumble-4k:v2",
+  "models": [
+    "wumble-4k:v2",
+    "wumble-4k:v3-sft"
+  ],
+  "seeds": [
+    1,
+    2,
+    3
+  ],
+  "git_head": "0574ec5",
+  "metrics": {
+    "wumble-4k:v2": {
+      "episodes": 96,
+      "pass_count": 66,
+      "pass_rate": 0.6875,
+      "clean_pass_count": 66,
+      "clean_pass_rate": 0.6875,
+      "invalid_tool_rate": 0.0327,
+      "avg_turns": 4.78,
+      "avg_wall_s": 5.41,
+      "median_wall_s": 3.98,
+      "avg_tok_s": 108.6,
+      "noop_turns": 36,
+      "length_truncated_turns": 14,
+      "stop_reasons": {
+        "finish_passed": 59,
+        "audit_budget_exhausted": 11,
+        "finish_failed": 6,
+        "final_verify_failed": 20
+      },
+      "log_file": "D:\\wumble\\benchmarks\\holdout\\PRIV_EVAL_DO_NOT_TRAIN_wumble-4k_v2_0574ec5_20261228_094525.jsonl"
+    },
+    "wumble-4k:v3-sft": {
+      "episodes": 96,
+      "pass_count": 59,
+      "pass_rate": 0.6146,
+      "clean_pass_count": 59,
+      "clean_pass_rate": 0.6146,
+      "invalid_tool_rate": 0.0,
+      "avg_turns": 5.31,
+      "avg_wall_s": 5.7,
+      "median_wall_s": 5.06,
+      "avg_tok_s": 97.6,
+      "noop_turns": 2,
+      "length_truncated_turns": 0,
+      "stop_reasons": {
+        "final_verify_failed": 19,
+        "finish_passed": 53,
+        "finish_failed": 13,
+        "stall_cap": 2,
+        "audit_budget_exhausted": 9
+      },
+      "log_file": "D:\\wumble\\benchmarks\\holdout\\PRIV_EVAL_DO_NOT_TRAIN_wumble-4k_v3-sft_0574ec5_20261228_094525.jsonl"
+    }
+  },
+  "per_task_pass_counts": {
+    "wumble-4k:v2": {
+      "task_ph_01_capitalize_words": 3,
+      "task_ph_02_reverse_vowels": 3,
+      "task_ph_03_sum_diagonal": 3,
+      "task_ph_04_fizzbuzz_value": 3,
+      "task_ph_05_is_sorted_ascending": 3,
+      "task_ph_06_extract_domain": 0,
+      "task_ph_07_repeat_with_separator": 2,
+      "task_ph_08_truncate_string": 0,
+      "task_ph_09_count_unique_words": 3,
+      "task_ph_10_interleave_lists": 3,
+      "task_ph_11_seconds_to_clock": 0,
+      "task_ph_12_is_pangram": 2,
+      "task_ph_13_running_total": 3,
+      "task_ph_14_swap_min_max": 3,
+      "task_ph_15_longest_word": 3,
+      "task_ph_16_dedupe_preserve_order": 3,
+      "task_ph_17_gcd_list": 3,
+      "task_ph_18_is_prime": 3,
+      "task_ph_19_group_into_pairs": 2,
+      "task_ph_20_sum_even_digits": 3,
+      "task_ph_21_caesar_shift": 1,
+      "task_ph_22_find_missing_number": 3,
+      "task_ph_23_count_pairs_with_sum": 0,
+      "task_ph_24_merge_sorted_lists": 3,
+      "task_ph_25_average_word_length": 3,
+      "task_ph_26_strip_vowels": 0,
+      "task_ph_27_min_max_tuple": 0,
+      "task_ph_28_balanced_brackets": 0,
+      "task_ph_29_first_recurring_char": 3,
+      "task_ph_30_chunk_list": 2,
+      "task_ph_31_alternate_case": 0,
+      "task_ph_32_longest_increasing_run": 3
+    },
+    "wumble-4k:v3-sft": {
+      "task_ph_01_capitalize_words": 0,
+      "task_ph_02_reverse_vowels": 2,
+      "task_ph_03_sum_diagonal": 2,
+      "task_ph_04_fizzbuzz_value": 3,
+      "task_ph_05_is_sorted_ascending": 3,
+      "task_ph_06_extract_domain": 0,
+      "task_ph_07_repeat_with_separator": 1,
+      "task_ph_08_truncate_string": 0,
+      "task_ph_09_count_unique_words": 3,
+      "task_ph_10_interleave_lists": 3,
+      "task_ph_11_seconds_to_clock": 3,
+      "task_ph_12_is_pangram": 0,
+      "task_ph_13_running_total": 3,
+      "task_ph_14_swap_min_max": 2,
+      "task_ph_15_longest_word": 3,
+      "task_ph_16_dedupe_preserve_order": 3,
+      "task_ph_17_gcd_list": 2,
+      "task_ph_18_is_prime": 3,
+      "task_ph_19_group_into_pairs": 3,
+      "task_ph_20_sum_even_digits": 2,
+      "task_ph_21_caesar_shift": 0,
+      "task_ph_22_find_missing_number": 1,
+      "task_ph_23_count_pairs_with_sum": 2,
+      "task_ph_24_merge_sorted_lists": 3,
+      "task_ph_25_average_word_length": 1,
+      "task_ph_26_strip_vowels": 0,
+      "task_ph_27_min_max_tuple": 2,
+      "task_ph_28_balanced_brackets": 0,
+      "task_ph_29_first_recurring_char": 3,
+      "task_ph_30_chunk_list": 2,
+      "task_ph_31_alternate_case": 1,
+      "task_ph_32_longest_increasing_run": 3
+    }
+  },
+  "paired_vs_control": {
+    "wumble-4k:v3-sft": {
+      "win": 11,
+      "loss": 18,
+      "net": -7,
+      "paired_n": 96
+    }
+  },
+  "gate": {
+    "candidate": "wumble-4k:v3-sft",
+    "min_net_margin": 3,
+    "passed": false
+  },
+  "note": "Summary counts and task IDs only. Do not train on this suite or these logs."
+}
