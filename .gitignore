@@ -13,3 +13,4 @@ train_local/
 *.tar.gz
 /task_inspect.txt
 
+eval_artifacts/
