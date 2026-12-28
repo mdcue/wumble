@@ -1,0 +1,1 @@
+2026-12-29,multi_task_shim,wumble-4k:v3-sft,Q4_K_M,16384,0.50,0.33,6.0,97.4,"hidden=on seed=None clean_pass_rate=0.50 proto_compliance=0.67 tasks=['task_train_01_parse_int_list', 'task_train_02_running_total'] skipped=[]"

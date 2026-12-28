@@ -1,0 +1,1 @@
+2026-12-29,multi_task_shim,qwen2.5-coder:3b,Q4_K_M,16384,0.50,0.00,6.0,108.2,"hidden=on seed=None clean_pass_rate=0.50 proto_compliance=1.00 tasks=['task_train_01_parse_int_list', 'task_train_02_running_total'] skipped=[]"
