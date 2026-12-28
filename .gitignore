@@ -7,3 +7,9 @@ __pycache__/
 .pytest_cache/
 eval_local/
 train_local/
+
+/backups/*
+!/backups/*.Modelfile
+*.tar.gz
+/task_inspect.txt
+
