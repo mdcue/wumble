@@ -1,0 +1,247 @@
+﻿"Mode","PromptIdx","Seed","IsError","ErrorText","ValidToolJSON","DoneReason","WallSec","EvalTokens","PromptTokens","EvalNs","Content"
+"free_modelfile_sys","0","1","False",,"True","stop","0.928","98","157","863374000","{""name"":""edit_file"",""arguments"":{""path"":""windows.py"",""old"":""def moving_average(values, window):\n    return [sum(values[i:i + window]) / window for i in range(len(values) - window)]"",""new"":""def moving_average(values, window):\n    if window <= 0 or window > len(values):\n        return []\n    return [sum(values[i:i + window]) / window for i in range(len(values) - window)]""}}"
+"free_modelfile_sys","0","2","False",,"False","stop","0.941","102","157","924197000","```json
+{""name"":""edit_file"",""arguments"":{""path"":""windows.py"",""old"":""def moving_average(values, window):\n    return [sum(values[i:i + window]) / window for i in range(len(values) - window)]"",""new"":""def moving_average(values, window):\n    if window <= 0 or window > len(values):\n        return []\n    return [sum(values[i:i + window]) / window for i in range(len(values) - window)]""}}
+```"
+"free_modelfile_sys","0","3","False",,"False","stop","0.898","102","157","878209000","```json
+{""name"":""edit_file"",""arguments"":{""path"":""windows.py"",""old"":""def moving_average(values, window):\n    return [sum(values[i:i + window]) / window for i in range(len(values) - window)]"",""new"":""def moving_average(values, window):\n    if window <= 0 or window > len(values):\n        return []\n    return [sum(values[i:i + window]) / window for i in range(len(values) - window)]""}}
+```"
+"free_modelfile_sys","0","4","False",,"True","stop","0.862","98","157","842339000","{""name"":""edit_file"",""arguments"":{""path"":""windows.py"",""old"":""def moving_average(values, window):\n    return [sum(values[i:i + window]) / window for i in range(len(values) - window)]"",""new"":""def moving_average(values, window):\n    if window <= 0 or window > len(values):\n        return []\n    return [sum(values[i:i + window]) / window for i in range(len(values) - window)]""}}"
+"free_modelfile_sys","0","5","False",,"False","stop","0.917","99","157","900107000","```json
+{
+  ""name"": ""edit_file"",
+  ""arguments"": {
+    ""path"": ""windows.py"",
+    ""old"": ""return [sum(values[i:i + window]) / window for i in range(len(values) - window)]"",
+    ""new"": ""if window <= 0 or window > len(values): return []\nreturn [sum(values[i:i + window]) / window for i in range(len(values) - window)]""
+  }
+}
+```"
+"free_modelfile_sys","0","6","False",,"True","stop","0.927","98","157","908443000","{""name"":""edit_file"",""arguments"":{""path"":""windows.py"",""old"":""def moving_average(values, window):\n    return [sum(values[i:i + window]) / window for i in range(len(values) - window)]"",""new"":""def moving_average(values, window):\n    if window <= 0 or window > len(values):\n        return []\n    return [sum(values[i:i + window]) / window for i in range(len(values) - window)]""}}"
+"free_modelfile_sys","0","7","False",,"False","stop","0.943","102","157","926196000","```json
+{""name"":""edit_file"",""arguments"":{""path"":""windows.py"",""old"":""def moving_average(values, window):\n    return [sum(values[i:i + window]) / window for i in range(len(values) - window)]"",""new"":""def moving_average(values, window):\n    if window <= 0 or window > len(values):\n        return []\n    return [sum(values[i:i + window]) / window for i in range(len(values) - window)]""}}
+```"
+"free_modelfile_sys","0","8","False",,"False","stop","0.955","102","157","932776000","```json
+{""name"":""edit_file"",""arguments"":{""path"":""windows.py"",""old"":""def moving_average(values, window):\n    return [sum(values[i:i + window]) / window for i in range(len(values) - window)]"",""new"":""def moving_average(values, window):\n    if window <= 0 or window > len(values):\n        return []\n    return [sum(values[i:i + window]) / window for i in range(len(values) - window)]""}}
+```"
+"free_modelfile_sys","1","1","False",,"True","stop","0.767","78","165","712353000","{""name"":""edit_file"",""arguments"":{""path"":""rows.py"",""old"":""def normalize_rows(headers, rows):\n    return [dict(zip(headers, r)) for r in rows]"", ""new"":""def normalize_rows(headers, rows):\n    clean = [clean_header(h) for h in headers]\n    return [dict(zip(clean, r)) for r in rows]""}}"
+"free_modelfile_sys","1","2","False",,"False","stop","0.863","94","165","846002000","```json
+{""name"":""edit_file"",""arguments"":{""path"":""rows.py"",""old"":""from header import clean_header\ndef normalize_rows(headers, rows):\n    return [dict(zip(headers, r)) for r in rows]"", ""new"":""from header import clean_header\n\ndef normalize_rows(headers, rows):\n    clean = [clean_header(h) for h in headers]\n    return [dict(zip(clean, r)) for r in rows]""}}"
+"free_modelfile_sys","1","3","False",,"False","stop","0.839","94","165","819217000","```json
+{""name"":""edit_file"",""arguments"":{""path"":""rows.py"",""old"":""from header import clean_header\ndef normalize_rows(headers, rows):\n    return [dict(zip(headers, r)) for r in rows]"", ""new"":""from header import clean_header\n\ndef normalize_rows(headers, rows):\n    clean = [clean_header(h) for h in headers]\n    return [dict(zip(clean, r)) for r in rows]""}}"
+"free_modelfile_sys","1","4","False",,"True","stop","0.759","85","165","739346000","{""name"":""edit_file"",""arguments"":{""path"":""rows.py"",""old"":""def normalize_rows(headers, rows):\n    return [dict(zip(headers, r)) for r in rows]"", ""new"":""from header import clean_header\n\ndef normalize_rows(headers, rows):\n    clean = [clean_header(h) for h in headers]\n    return [dict(zip(clean, r)) for r in rows]""}}"
+"free_modelfile_sys","1","5","False",,"False","stop","0.693","79","165","677192000","```json
+{
+  ""name"": ""edit_file"",
+  ""arguments"": {
+    ""path"": ""rows.py"",
+    ""old"": ""return [dict(zip(headers, r)) for r in rows]"",
+    ""new"": ""clean = [clean_header(h) for h in headers]\nreturn [dict(zip(clean, r)) for r in rows]""
+  }
+}
+```"
+"free_modelfile_sys","1","6","False",,"False","stop","0.863","98","165","846891000","{""name"":""edit_file"",""arguments"":{""path"":""rows.py"",""old"":""def normalize_rows(headers, rows):\n    return [dict(zip(headers, r)) for r in rows]\n"",""new"":""from header import clean_header\n\ndef normalize_rows(headers, rows):\n    clean = [clean_header(h) for h in headers]\n    return [dict(zip(clean, r)) for r in rows]""}}
+{""name"":""run_command"",""arguments"":{""command"":""pytest""}}"
+"free_modelfile_sys","1","7","False",,"False","stop","0.832","94","165","813188000","```json
+{""name"":""edit_file"",""arguments"":{""path"":""rows.py"",""old"":""from header import clean_header\ndef normalize_rows(headers, rows):\n    return [dict(zip(headers, r)) for r in rows]"", ""new"":""from header import clean_header\n\ndef normalize_rows(headers, rows):\n    clean = [clean_header(h) for h in headers]\n    return [dict(zip(clean, r)) for r in rows]""}}"
+"free_modelfile_sys","1","8","False",,"False","stop","0.839","93","165","819366000","```json
+{""name"":""edit_file"",""arguments"":{""path"":""rows.py"",""old"":""from header import clean_header\ndef normalize_rows(headers, rows):\n    return [dict(zip(headers, r)) for r in rows]"", ""new"":""from header import clean_header\ndef normalize_rows(headers, rows):\n    clean = [clean_header(h) for h in headers]\n    return [dict(zip(clean, r)) for r in rows]""}}"
+"free_modelfile_sys","2","1","False",,"True","stop","0.504","53","133","462720000","{""name"":""edit_file"",""arguments"":{""path"":""space_clean.py"",""old"":""def collapse_spaces(text):\n    return text.replace('  ', ' ')"",""new"":""def collapse_spaces(text):\n    return text.replace('  ', ' ').strip()""}}"
+"free_modelfile_sys","2","2","False",,"False","stop","0.509","57","133","492411000","```json
+{""name"":""edit_file"",""arguments"":{""path"":""space_clean.py"",""old"":""def collapse_spaces(text):\n    return text.replace('  ', ' ')"",""new"":""def collapse_spaces(text):\n    return text.replace('  ', ' ').strip()""}}
+```"
+"free_modelfile_sys","2","3","False",,"False","stop","0.51","57","133","493201000","```json
+{""name"":""edit_file"",""arguments"":{""path"":""space_clean.py"",""old"":""def collapse_spaces(text):\n    return text.replace('  ', ' ')"",""new"":""def collapse_spaces(text):\n    return text.replace('  ', ' ').strip()""}}
+```"
+"free_modelfile_sys","2","4","False",,"True","stop","0.474","53","133","457058000","{""name"":""edit_file"",""arguments"":{""path"":""space_clean.py"",""old"":""def collapse_spaces(text):\n    return text.replace('  ', ' ')"",""new"":""def collapse_spaces(text):\n    return text.replace('  ', ' ').strip()""}}"
+"free_modelfile_sys","2","5","False",,"False","stop","0.543","60","133","526376999","```json
+{
+  ""name"": ""edit_file"",
+  ""arguments"": {
+    ""path"": ""space_clean.py"",
+    ""old"": ""return text.replace('  ', ' ')"",
+    ""new"": ""return text.replace('  ', ' ').strip()""
+  }
+}
+```"
+"free_modelfile_sys","2","6","False",,"True","stop","0.48","53","133","461796000","{""name"":""edit_file"",""arguments"":{""path"":""space_clean.py"",""old"":""def collapse_spaces(text):\n    return text.replace('  ', ' ')"",""new"":""def collapse_spaces(text):\n    return text.replace('  ', ' ').strip()""}}"
+"free_modelfile_sys","2","7","False",,"False","stop","0.511","57","133","494339000","```json
+{""name"":""edit_file"",""arguments"":{""path"":""space_clean.py"",""old"":""def collapse_spaces(text):\n    return text.replace('  ', ' ')"",""new"":""def collapse_spaces(text):\n    return text.strip().replace('  ', ' ')""}}
+```"
+"free_modelfile_sys","2","8","False",,"False","stop","0.512","57","133","496077000","```json
+{""name"":""edit_file"",""arguments"":{""path"":""space_clean.py"",""old"":""def collapse_spaces(text):\n    return text.replace('  ', ' ')"",""new"":""def collapse_spaces(text):\n    return text.replace('  ', ' ').strip()""}}
+```"
+"free_modelfile_sys","3","1","False",,"False","stop","0.495","53","125","464445000","```json
+{
+  ""name"": ""edit_file"",
+  ""arguments"": {
+    ""path"": ""header.py"",
+    ""old"": ""return name.strip().upper()"",
+    ""new"": ""return name.strip().title()""
+  }
+}
+```"
+"free_modelfile_sys","3","2","False",,"True","stop","0.451","51","125","435198000","{""name"":""edit_file"",""arguments"":{""path"":""header.py"",""old"":""def clean_header(name):\n    return name.strip().upper()"",""new"":""def clean_header(name):\n    return name.strip().replace(' ', '_').upper()""}}"
+"free_modelfile_sys","3","3","False",,"True","stop","0.406","46","125","389961000","{""name"":""edit_file"",""arguments"":{""path"":""header.py"",""old"":""def clean_header(name):\n    return name.strip().upper()"",""new"":""def clean_header(name):\n    return name.strip().title()""}}"
+"free_modelfile_sys","3","4","False",,"True","stop","0.408","46","125","390415000","{""name"":""edit_file"",""arguments"":{""path"":""header.py"",""old"":""def clean_header(name):\n    return name.strip().upper()"",""new"":""def clean_header(name):\n    return name.strip().title()""}}"
+"free_modelfile_sys","3","5","False",,"True","stop","0.408","46","125","391356000","{""name"":""edit_file"",""arguments"":{""path"":""header.py"",""old"":""def clean_header(name):\n    return name.strip().upper()"",""new"":""def clean_header(name):\n    return name.strip().title()""}}"
+"free_modelfile_sys","3","6","False",,"False","stop","0.487","55","125","470418000","```json
+{""name"":""edit_file"",""arguments"":{""path"":""header.py"",""old"":""def clean_header(name):\n    return name.strip().upper()"",""new"":""def clean_header(name):\n    return name.strip().replace(' ', '_').upper()""}}
+```"
+"free_modelfile_sys","3","7","False",,"True","stop","0.408","46","125","390763000","{""name"":""edit_file"",""arguments"":{""path"":""header.py"",""old"":""def clean_header(name):\n    return name.strip().upper()"",""new"":""def clean_header(name):\n    return name.strip().title()""}}"
+"free_modelfile_sys","3","8","False",,"True","stop","0.408","46","125","391513000","{""name"":""edit_file"",""arguments"":{""path"":""header.py"",""old"":""def clean_header(name):\n    return name.strip().upper()"",""new"":""def clean_header(name):\n    return name.strip().title()""}}"
+"schema_modelfile_sys","0","1","False",,"True","stop","0.871","98","157","844394000","{""name"":""edit_file"",""arguments"":{""path"":""windows.py"",""old"":""def moving_average(values, window):\n    return [sum(values[i:i + window]) / window for i in range(len(values) - window)]"",""new"":""def moving_average(values, window):\n    if window <= 0 or window > len(values):\n        return []\n    return [sum(values[i:i + window]) / window for i in range(len(values) - window)]""}}"
+"schema_modelfile_sys","0","2","False",,"True","stop","0.884","98","157","845569000","{""name"":""edit_file"",""arguments"":{""path"":""windows.py"",""old"":""def moving_average(values, window):\n    return [sum(values[i:i + window]) / window for i in range(len(values) - window)]"",""new"":""def moving_average(values, window):\n    if window <= 0 or window > len(values):\n        return []\n    return [sum(values[i:i + window]) / window for i in range(len(values) - window)]""}}"
+"schema_modelfile_sys","0","3","False",,"True","stop","0.894","98","157","856605000","{""name"":""edit_file"",""arguments"":{""path"":""windows.py"",""old"":""def moving_average(values, window):\n    return [sum(values[i:i + window]) / window for i in range(len(values) - window)]"",""new"":""def moving_average(values, window):\n    if window <= 0 or window > len(values):\n        return []\n    return [sum(values[i:i + window]) / window for i in range(len(values) - window)]""}}"
+"schema_modelfile_sys","0","4","False",,"True","stop","0.874","98","157","857138000","{""name"":""edit_file"",""arguments"":{""path"":""windows.py"",""old"":""def moving_average(values, window):\n    return [sum(values[i:i + window]) / window for i in range(len(values) - window)]"",""new"":""def moving_average(values, window):\n    if window <= 0 or window > len(values):\n        return []\n    return [sum(values[i:i + window]) / window for i in range(len(values) - window)]""}}"
+"schema_modelfile_sys","0","5","False",,"True","stop","0.894","98","157","856824000","{""name"":""edit_file"",""arguments"":{""path"":""windows.py"",""old"":""def moving_average(values, window):\n    return [sum(values[i:i + window]) / window for i in range(len(values) - window)]"",""new"":""def moving_average(values, window):\n    if window <= 0 or window > len(values):\n        return []\n    return [sum(values[i:i + window]) / window for i in range(len(values) - window)]""}}"
+"schema_modelfile_sys","0","6","False",,"True","stop","0.874","98","157","857476000","{""name"":""edit_file"",""arguments"":{""path"":""windows.py"",""old"":""def moving_average(values, window):\n    return [sum(values[i:i + window]) / window for i in range(len(values) - window)]"",""new"":""def moving_average(values, window):\n    if window <= 0 or window > len(values):\n        return []\n    return [sum(values[i:i + window]) / window for i in range(len(values) - window)]""}}"
+"schema_modelfile_sys","0","7","False",,"True","stop","0.893","98","157","855482000","{""name"":""edit_file"",""arguments"":{""path"":""windows.py"",""old"":""def moving_average(values, window):\n    return [sum(values[i:i + window]) / window for i in range(len(values) - window)]"",""new"":""def moving_average(values, window):\n    if window <= 0 or window > len(values):\n        return []\n    return [sum(values[i:i + window]) / window for i in range(len(values) - window)]""}}"
+"schema_modelfile_sys","0","8","False",,"True","stop","0.888","98","157","851222000","{""name"":""edit_file"",""arguments"":{""path"":""windows.py"",""old"":""def moving_average(values, window):\n    return [sum(values[i:i + window]) / window for i in range(len(values) - window)]"",""new"":""def moving_average(values, window):\n    if window <= 0 or window > len(values):\n        return []\n    return [sum(values[i:i + window]) / window for i in range(len(values) - window)]""}}"
+"schema_modelfile_sys","1","1","False",,"True","stop","0.7","78","165","671619000","{""name"":""edit_file"",""arguments"":{""path"":""rows.py"",""old"":""def normalize_rows(headers, rows):\n    return [dict(zip(headers, r)) for r in rows]"", ""new"":""def normalize_rows(headers, rows):\n    clean = [clean_header(h) for h in headers]\n    return [dict(zip(clean, r)) for r in rows]""}}"
+"schema_modelfile_sys","1","2","False",,"True","stop","0.823","91","165","784482000","{""name"":""edit_file"",""arguments"":{""path"":""rows.py"",""old"":""from header import clean_header\ndef normalize_rows(headers, rows):\n    return [dict(zip(headers, r)) for r in rows]"", ""new"":""from header import clean_header\n\ndef normalize_rows(headers, rows):\n    clean = [clean_header(h) for h in headers]\n    return [dict(zip(clean, r)) for r in rows]""}}"
+"schema_modelfile_sys","1","3","False",,"True","stop","0.709","78","165","670829000","{""name"":""edit_file"",""arguments"":{""path"":""rows.py"",""old"":""def normalize_rows(headers, rows):\n    return [dict(zip(headers, r)) for r in rows]"", ""new"":""def normalize_rows(headers, rows):\n    clean = [clean_header(h) for h in headers]\n    return [dict(zip(clean, r)) for r in rows]""}}"
+"schema_modelfile_sys","1","4","False",,"True","stop","0.751","85","165","734710000","{""name"":""edit_file"",""arguments"":{""path"":""rows.py"",""old"":""def normalize_rows(headers, rows):\n    return [dict(zip(headers, r)) for r in rows]"", ""new"":""from header import clean_header\n\ndef normalize_rows(headers, rows):\n    clean = [clean_header(h) for h in headers]\n    return [dict(zip(clean, r)) for r in rows]""}}"
+"schema_modelfile_sys","1","5","False",,"True","stop","0.82","91","165","783645000","{""name"":""edit_file"",""arguments"":{""path"":""rows.py"",""old"":""from header import clean_header\ndef normalize_rows(headers, rows):\n    return [dict(zip(headers, r)) for r in rows]"", ""new"":""from header import clean_header\n\ndef normalize_rows(headers, rows):\n    clean = [clean_header(h) for h in headers]\n    return [dict(zip(clean, r)) for r in rows]""}}"
+"schema_modelfile_sys","1","6","False",,"True","stop","0.794","86","165","777533000","{""name"":""edit_file"",""arguments"":{""path"":""rows.py"",""old"":""def normalize_rows(headers, rows):\n    return [dict(zip(headers, r)) for r in rows]\n"",""new"":""from header import clean_header\n\ndef normalize_rows(headers, rows):\n    clean = [clean_header(h) for h in headers]\n    return [dict(zip(clean, r)) for r in rows]""}}"
+"schema_modelfile_sys","1","7","False",,"True","stop","0.836","91","165","798154000","{""name"":""edit_file"",""arguments"":{""path"":""rows.py"",""old"":""from header import clean_header\ndef normalize_rows(headers, rows):\n    return [dict(zip(headers, r)) for r in rows]"",""new"":""from header import clean_header\n\ndef normalize_rows(headers, rows):\n    clean = [clean_header(h) for h in headers]\n    return [dict(zip(clean, r)) for r in rows]""}}"
+"schema_modelfile_sys","1","8","False",,"True","stop","0.835","91","165","797665000","{""name"":""edit_file"",""arguments"":{""path"":""rows.py"",""old"":""from header import clean_header\ndef normalize_rows(headers, rows):\n    return [dict(zip(headers, r)) for r in rows]"", ""new"":""from header import clean_header\n\ndef normalize_rows(headers, rows):\n    clean = [clean_header(h) for h in headers]\n    return [dict(zip(clean, r)) for r in rows]""}}"
+"schema_modelfile_sys","2","1","False",,"True","stop","0.503","53","133","465321000","{""name"":""edit_file"",""arguments"":{""path"":""space_clean.py"",""old"":""def collapse_spaces(text):\n    return text.replace('  ', ' ')"",""new"":""def collapse_spaces(text):\n    return text.replace('  ', ' ').strip()""}}"
+"schema_modelfile_sys","2","2","False",,"True","stop","0.504","53","133","464714000","{""name"":""edit_file"",""arguments"":{""path"":""space_clean.py"",""old"":""def collapse_spaces(text):\n    return text.replace('  ', ' ')"",""new"":""def collapse_spaces(text):\n    return text.replace('  ', ' ').strip()""}}"
+"schema_modelfile_sys","2","3","False",,"True","stop","0.498","53","133","460252000","{""name"":""edit_file"",""arguments"":{""path"":""space_clean.py"",""old"":""def collapse_spaces(text):\n    return text.replace('  ', ' ')"",""new"":""def collapse_spaces(text):\n    return text.replace('  ', ' ').strip()""}}"
+"schema_modelfile_sys","2","4","False",,"True","stop","0.476","53","133","459022000","{""name"":""edit_file"",""arguments"":{""path"":""space_clean.py"",""old"":""def collapse_spaces(text):\n    return text.replace('  ', ' ')"",""new"":""def collapse_spaces(text):\n    return text.replace('  ', ' ').strip()""}}"
+"schema_modelfile_sys","2","5","False",,"True","stop","0.502","53","133","463451000","{""name"":""edit_file"",""arguments"":{""path"":""space_clean.py"",""old"":""def collapse_spaces(text):\n    return text.replace('  ', ' ')"",""new"":""def collapse_spaces(text):\n    return text.replace('  ', ' ').strip()""}}"
+"schema_modelfile_sys","2","6","False",,"True","stop","0.48","53","133","463564000","{""name"":""edit_file"",""arguments"":{""path"":""space_clean.py"",""old"":""def collapse_spaces(text):\n    return text.replace('  ', ' ')"",""new"":""def collapse_spaces(text):\n    return text.replace('  ', ' ').strip()""}}"
+"schema_modelfile_sys","2","7","False",,"True","stop","0.492","53","133","454117000","{""name"":""edit_file"",""arguments"":{""path"":""space_clean.py"",""old"":""def collapse_spaces(text):\n    return text.replace('  ', ' ')"",""new"":""def collapse_spaces(text):\n    return text.replace('  ', ' ').strip()""}}"
+"schema_modelfile_sys","2","8","False",,"True","stop","0.491","53","133","453643000","{""name"":""edit_file"",""arguments"":{""path"":""space_clean.py"",""old"":""def collapse_spaces(text):\n    return text.replace('  ', ' ')"",""new"":""def collapse_spaces(text):\n    return text.replace('  ', ' ').strip()""}}"
+"schema_modelfile_sys","3","1","False",,"True","stop","0.435","46","125","392356000","{""name"":""edit_file"",""arguments"":{""path"":""header.py"",""old"":""def clean_header(name):\n    return name.strip().upper()"",""new"":""def clean_header(name):\n    return name.strip().title()""}}"
+"schema_modelfile_sys","3","2","False",,"True","stop","0.454","51","125","437316000","{""name"":""edit_file"",""arguments"":{""path"":""header.py"",""old"":""def clean_header(name):\n    return name.strip().upper()"",""new"":""def clean_header(name):\n    return name.strip().replace(' ', '_').upper()""}}"
+"schema_modelfile_sys","3","3","False",,"True","stop","0.41","46","125","392870000","{""name"":""edit_file"",""arguments"":{""path"":""header.py"",""old"":""def clean_header(name):\n    return name.strip().upper()"",""new"":""def clean_header(name):\n    return name.strip().title()""}}"
+"schema_modelfile_sys","3","4","False",,"True","stop","0.409","46","125","392096000","{""name"":""edit_file"",""arguments"":{""path"":""header.py"",""old"":""def clean_header(name):\n    return name.strip().upper()"",""new"":""def clean_header(name):\n    return name.strip().title()""}}"
+"schema_modelfile_sys","3","5","False",,"True","stop","0.41","46","125","393148000","{""name"":""edit_file"",""arguments"":{""path"":""header.py"",""old"":""def clean_header(name):\n    return name.strip().upper()"",""new"":""def clean_header(name):\n    return name.strip().title()""}}"
+"schema_modelfile_sys","3","6","False",,"True","stop","0.43","46","125","392700000","{""name"":""edit_file"",""arguments"":{""path"":""header.py"",""old"":""def clean_header(name):\n    return name.strip().upper()"",""new"":""def clean_header(name):\n    return name.strip().title()""}}"
+"schema_modelfile_sys","3","7","False",,"True","stop","0.41","46","125","393319000","{""name"":""edit_file"",""arguments"":{""path"":""header.py"",""old"":""def clean_header(name):\n    return name.strip().upper()"",""new"":""def clean_header(name):\n    return name.strip().title()""}}"
+"schema_modelfile_sys","3","8","False",,"True","stop","0.41","46","125","393096000","{""name"":""edit_file"",""arguments"":{""path"":""header.py"",""old"":""def clean_header(name):\n    return name.strip().upper()"",""new"":""def clean_header(name):\n    return name.strip().title()""}}"
+"free_clean_sys","0","1","False",,"True","stop","0.87","98","157","849948000","{""name"":""edit_file"",""arguments"":{""path"":""windows.py"",""old"":""def moving_average(values, window):\n    return [sum(values[i:i + window]) / window for i in range(len(values) - window)]"",""new"":""def moving_average(values, window):\n    if window <= 0 or window > len(values):\n        return []\n    return [sum(values[i:i + window]) / window for i in range(len(values) - window)]""}}"
+"free_clean_sys","0","2","False",,"False","stop","0.915","102","157","898281000","```json
+{""name"":""edit_file"",""arguments"":{""path"":""windows.py"",""old"":""def moving_average(values, window):\n    return [sum(values[i:i + window]) / window for i in range(len(values) - window)]"",""new"":""def moving_average(values, window):\n    if window <= 0 or window > len(values):\n        return []\n    return [sum(values[i:i + window]) / window for i in range(len(values) - window)]""}}
+```"
+"free_clean_sys","0","3","False",,"False","stop","0.92","102","157","899571000","```json
+{""name"":""edit_file"",""arguments"":{""path"":""windows.py"",""old"":""def moving_average(values, window):\n    return [sum(values[i:i + window]) / window for i in range(len(values) - window)]"",""new"":""def moving_average(values, window):\n    if window <= 0 or window > len(values):\n        return []\n    return [sum(values[i:i + window]) / window for i in range(len(values) - window)]""}}
+```"
+"free_clean_sys","0","4","False",,"True","stop","0.876","98","157","857268000","{""name"":""edit_file"",""arguments"":{""path"":""windows.py"",""old"":""def moving_average(values, window):\n    return [sum(values[i:i + window]) / window for i in range(len(values) - window)]"",""new"":""def moving_average(values, window):\n    if window <= 0 or window > len(values):\n        return []\n    return [sum(values[i:i + window]) / window for i in range(len(values) - window)]""}}"
+"free_clean_sys","0","5","False",,"False","stop","0.882","99","157","865495000","```json
+{
+  ""name"": ""edit_file"",
+  ""arguments"": {
+    ""path"": ""windows.py"",
+    ""old"": ""return [sum(values[i:i + window]) / window for i in range(len(values) - window)]"",
+    ""new"": ""if window <= 0 or window > len(values): return []\nreturn [sum(values[i:i + window]) / window for i in range(len(values) - window)]""
+  }
+}
+```"
+"free_clean_sys","0","6","False",,"True","stop","0.874","98","157","857092000","{""name"":""edit_file"",""arguments"":{""path"":""windows.py"",""old"":""def moving_average(values, window):\n    return [sum(values[i:i + window]) / window for i in range(len(values) - window)]"",""new"":""def moving_average(values, window):\n    if window <= 0 or window > len(values):\n        return []\n    return [sum(values[i:i + window]) / window for i in range(len(values) - window)]""}}"
+"free_clean_sys","0","7","False",,"False","stop","0.909","102","157","892813000","```json
+{""name"":""edit_file"",""arguments"":{""path"":""windows.py"",""old"":""def moving_average(values, window):\n    return [sum(values[i:i + window]) / window for i in range(len(values) - window)]"",""new"":""def moving_average(values, window):\n    if window <= 0 or window > len(values):\n        return []\n    return [sum(values[i:i + window]) / window for i in range(len(values) - window)]""}}
+```"
+"free_clean_sys","0","8","False",,"False","stop","0.905","102","157","885766000","```json
+{""name"":""edit_file"",""arguments"":{""path"":""windows.py"",""old"":""def moving_average(values, window):\n    return [sum(values[i:i + window]) / window for i in range(len(values) - window)]"",""new"":""def moving_average(values, window):\n    if window <= 0 or window > len(values):\n        return []\n    return [sum(values[i:i + window]) / window for i in range(len(values) - window)]""}}
+```"
+"free_clean_sys","1","1","False",,"True","stop","0.703","78","165","672261000","{""name"":""edit_file"",""arguments"":{""path"":""rows.py"",""old"":""def normalize_rows(headers, rows):\n    return [dict(zip(headers, r)) for r in rows]"", ""new"":""def normalize_rows(headers, rows):\n    clean = [clean_header(h) for h in headers]\n    return [dict(zip(clean, r)) for r in rows]""}}"
+"free_clean_sys","1","2","False",,"False","stop","0.834","94","165","817016000","```json
+{""name"":""edit_file"",""arguments"":{""path"":""rows.py"",""old"":""from header import clean_header\ndef normalize_rows(headers, rows):\n    return [dict(zip(headers, r)) for r in rows]"", ""new"":""from header import clean_header\n\ndef normalize_rows(headers, rows):\n    clean = [clean_header(h) for h in headers]\n    return [dict(zip(clean, r)) for r in rows]""}}"
+"free_clean_sys","1","3","False",,"False","stop","0.836","94","165","817053000","```json
+{""name"":""edit_file"",""arguments"":{""path"":""rows.py"",""old"":""from header import clean_header\ndef normalize_rows(headers, rows):\n    return [dict(zip(headers, r)) for r in rows]"", ""new"":""from header import clean_header\n\ndef normalize_rows(headers, rows):\n    clean = [clean_header(h) for h in headers]\n    return [dict(zip(clean, r)) for r in rows]""}}"
+"free_clean_sys","1","4","False",,"True","stop","0.755","85","165","735429000","{""name"":""edit_file"",""arguments"":{""path"":""rows.py"",""old"":""def normalize_rows(headers, rows):\n    return [dict(zip(headers, r)) for r in rows]"", ""new"":""from header import clean_header\n\ndef normalize_rows(headers, rows):\n    clean = [clean_header(h) for h in headers]\n    return [dict(zip(clean, r)) for r in rows]""}}"
+"free_clean_sys","1","5","False",,"False","stop","0.71","79","165","693696000","```json
+{
+  ""name"": ""edit_file"",
+  ""arguments"": {
+    ""path"": ""rows.py"",
+    ""old"": ""return [dict(zip(headers, r)) for r in rows]"",
+    ""new"": ""clean = [clean_header(h) for h in headers]\nreturn [dict(zip(clean, r)) for r in rows]""
+  }
+}
+```"
+"free_clean_sys","1","6","False",,"False","stop","0.883","98","165","865765000","{""name"":""edit_file"",""arguments"":{""path"":""rows.py"",""old"":""def normalize_rows(headers, rows):\n    return [dict(zip(headers, r)) for r in rows]\n"",""new"":""from header import clean_header\n\ndef normalize_rows(headers, rows):\n    clean = [clean_header(h) for h in headers]\n    return [dict(zip(clean, r)) for r in rows]""}}
+{""name"":""run_command"",""arguments"":{""command"":""pytest""}}"
+"free_clean_sys","1","7","False",,"False","stop","0.854","94","165","834938000","```json
+{""name"":""edit_file"",""arguments"":{""path"":""rows.py"",""old"":""from header import clean_header\ndef normalize_rows(headers, rows):\n    return [dict(zip(headers, r)) for r in rows]"", ""new"":""from header import clean_header\n\ndef normalize_rows(headers, rows):\n    clean = [clean_header(h) for h in headers]\n    return [dict(zip(clean, r)) for r in rows]""}}"
+"free_clean_sys","1","8","False",,"False","stop","0.844","93","165","821787000","```json
+{""name"":""edit_file"",""arguments"":{""path"":""rows.py"",""old"":""from header import clean_header\ndef normalize_rows(headers, rows):\n    return [dict(zip(headers, r)) for r in rows]"", ""new"":""from header import clean_header\ndef normalize_rows(headers, rows):\n    clean = [clean_header(h) for h in headers]\n    return [dict(zip(clean, r)) for r in rows]""}}"
+"free_clean_sys","2","1","False",,"True","stop","0.492","53","133","461313000","{""name"":""edit_file"",""arguments"":{""path"":""space_clean.py"",""old"":""def collapse_spaces(text):\n    return text.replace('  ', ' ')"",""new"":""def collapse_spaces(text):\n    return text.replace('  ', ' ').strip()""}}"
+"free_clean_sys","2","2","False",,"False","stop","0.514","57","133","498129000","```json
+{""name"":""edit_file"",""arguments"":{""path"":""space_clean.py"",""old"":""def collapse_spaces(text):\n    return text.replace('  ', ' ')"",""new"":""def collapse_spaces(text):\n    return text.replace('  ', ' ').strip()""}}
+```"
+"free_clean_sys","2","3","False",,"False","stop","0.515","57","133","498033000","```json
+{""name"":""edit_file"",""arguments"":{""path"":""space_clean.py"",""old"":""def collapse_spaces(text):\n    return text.replace('  ', ' ')"",""new"":""def collapse_spaces(text):\n    return text.replace('  ', ' ').strip()""}}
+```"
+"free_clean_sys","2","4","False",,"True","stop","0.475","53","133","458683000","{""name"":""edit_file"",""arguments"":{""path"":""space_clean.py"",""old"":""def collapse_spaces(text):\n    return text.replace('  ', ' ')"",""new"":""def collapse_spaces(text):\n    return text.replace('  ', ' ').strip()""}}"
+"free_clean_sys","2","5","False",,"False","stop","0.532","60","133","515429000","```json
+{
+  ""name"": ""edit_file"",
+  ""arguments"": {
+    ""path"": ""space_clean.py"",
+    ""old"": ""return text.replace('  ', ' ')"",
+    ""new"": ""return text.replace('  ', ' ').strip()""
+  }
+}
+```"
+"free_clean_sys","2","6","False",,"True","stop","0.472","53","133","455718000","{""name"":""edit_file"",""arguments"":{""path"":""space_clean.py"",""old"":""def collapse_spaces(text):\n    return text.replace('  ', ' ')"",""new"":""def collapse_spaces(text):\n    return text.replace('  ', ' ').strip()""}}"
+"free_clean_sys","2","7","False",,"False","stop","0.507","57","133","490476000","```json
+{""name"":""edit_file"",""arguments"":{""path"":""space_clean.py"",""old"":""def collapse_spaces(text):\n    return text.replace('  ', ' ')"",""new"":""def collapse_spaces(text):\n    return text.strip().replace('  ', ' ')""}}
+```"
+"free_clean_sys","2","8","False",,"False","stop","0.507","57","133","490738000","```json
+{""name"":""edit_file"",""arguments"":{""path"":""space_clean.py"",""old"":""def collapse_spaces(text):\n    return text.replace('  ', ' ')"",""new"":""def collapse_spaces(text):\n    return text.replace('  ', ' ').strip()""}}
+```"
+"free_clean_sys","3","1","False",,"False","stop","0.642","72","125","620319000","```json
+{
+  ""name"": ""edit_file"",
+  ""arguments"": {
+    ""path"": ""header.py"",
+    ""old"": ""def clean_header(name):\n    return name.strip().upper()"",
+    ""new"": ""def clean_header(name):\n    return name.strip().replace(' ', '_').upper()""
+  }
+}
+```"
+"free_clean_sys","3","2","False",,"True","stop","0.455","51","125","438166000","{""name"":""edit_file"",""arguments"":{""path"":""header.py"",""old"":""def clean_header(name):\n    return name.strip().upper()"",""new"":""def clean_header(name):\n    return name.strip().replace(' ', '_').upper()""}}"
+"free_clean_sys","3","3","False",,"True","stop","0.411","46","125","394831000","{""name"":""edit_file"",""arguments"":{""path"":""header.py"",""old"":""def clean_header(name):\n    return name.strip().upper()"",""new"":""def clean_header(name):\n    return name.strip().title()""}}"
+"free_clean_sys","3","4","False",,"True","stop","0.409","46","125","392651000","{""name"":""edit_file"",""arguments"":{""path"":""header.py"",""old"":""def clean_header(name):\n    return name.strip().upper()"",""new"":""def clean_header(name):\n    return name.strip().title()""}}"
+"free_clean_sys","3","5","False",,"True","stop","0.411","46","125","394076000","{""name"":""edit_file"",""arguments"":{""path"":""header.py"",""old"":""def clean_header(name):\n    return name.strip().upper()"",""new"":""def clean_header(name):\n    return name.strip().title()""}}"
+"free_clean_sys","3","6","False",,"False","stop","0.493","55","125","476289000","```json
+{""name"":""edit_file"",""arguments"":{""path"":""header.py"",""old"":""def clean_header(name):\n    return name.strip().upper()"",""new"":""def clean_header(name):\n    return name.strip().replace(' ', '_').upper()""}}
+```"
+"free_clean_sys","3","7","False",,"True","stop","0.417","46","125","400483000","{""name"":""edit_file"",""arguments"":{""path"":""header.py"",""old"":""def clean_header(name):\n    return name.strip().upper()"",""new"":""def clean_header(name):\n    return name.strip().title()""}}"
+"free_clean_sys","3","8","False",,"True","stop","0.417","46","125","400549000","{""name"":""edit_file"",""arguments"":{""path"":""header.py"",""old"":""def clean_header(name):\n    return name.strip().upper()"",""new"":""def clean_header(name):\n    return name.strip().title()""}}"
+"schema_clean_sys","0","1","False",,"True","stop","0.889","98","157","862788000","{""name"":""edit_file"",""arguments"":{""path"":""windows.py"",""old"":""def moving_average(values, window):\n    return [sum(values[i:i + window]) / window for i in range(len(values) - window)]"",""new"":""def moving_average(values, window):\n    if window <= 0 or window > len(values):\n        return []\n    return [sum(values[i:i + window]) / window for i in range(len(values) - window)]""}}"
+"schema_clean_sys","0","2","False",,"True","stop","0.898","98","157","860990000","{""name"":""edit_file"",""arguments"":{""path"":""windows.py"",""old"":""def moving_average(values, window):\n    return [sum(values[i:i + window]) / window for i in range(len(values) - window)]"",""new"":""def moving_average(values, window):\n    if window <= 0 or window > len(values):\n        return []\n    return [sum(values[i:i + window]) / window for i in range(len(values) - window)]""}}"
+"schema_clean_sys","0","3","False",,"True","stop","0.908","98","157","870593000","{""name"":""edit_file"",""arguments"":{""path"":""windows.py"",""old"":""def moving_average(values, window):\n    return [sum(values[i:i + window]) / window for i in range(len(values) - window)]"",""new"":""def moving_average(values, window):\n    if window <= 0 or window > len(values):\n        return []\n    return [sum(values[i:i + window]) / window for i in range(len(values) - window)]""}}"
+"schema_clean_sys","0","4","False",,"True","stop","0.881","98","157","863901000","{""name"":""edit_file"",""arguments"":{""path"":""windows.py"",""old"":""def moving_average(values, window):\n    return [sum(values[i:i + window]) / window for i in range(len(values) - window)]"",""new"":""def moving_average(values, window):\n    if window <= 0 or window > len(values):\n        return []\n    return [sum(values[i:i + window]) / window for i in range(len(values) - window)]""}}"
+"schema_clean_sys","0","5","False",,"True","stop","0.892","98","157","853564000","{""name"":""edit_file"",""arguments"":{""path"":""windows.py"",""old"":""def moving_average(values, window):\n    return [sum(values[i:i + window]) / window for i in range(len(values) - window)]"",""new"":""def moving_average(values, window):\n    if window <= 0 or window > len(values):\n        return []\n    return [sum(values[i:i + window]) / window for i in range(len(values) - window)]""}}"
+"schema_clean_sys","0","6","False",,"True","stop","0.867","98","157","850054000","{""name"":""edit_file"",""arguments"":{""path"":""windows.py"",""old"":""def moving_average(values, window):\n    return [sum(values[i:i + window]) / window for i in range(len(values) - window)]"",""new"":""def moving_average(values, window):\n    if window <= 0 or window > len(values):\n        return []\n    return [sum(values[i:i + window]) / window for i in range(len(values) - window)]""}}"
+"schema_clean_sys","0","7","False",,"True","stop","0.885","98","157","848493000","{""name"":""edit_file"",""arguments"":{""path"":""windows.py"",""old"":""def moving_average(values, window):\n    return [sum(values[i:i + window]) / window for i in range(len(values) - window)]"",""new"":""def moving_average(values, window):\n    if window <= 0 or window > len(values):\n        return []\n    return [sum(values[i:i + window]) / window for i in range(len(values) - window)]""}}"
+"schema_clean_sys","0","8","False",,"True","stop","0.886","98","157","848402000","{""name"":""edit_file"",""arguments"":{""path"":""windows.py"",""old"":""def moving_average(values, window):\n    return [sum(values[i:i + window]) / window for i in range(len(values) - window)]"",""new"":""def moving_average(values, window):\n    if window <= 0 or window > len(values):\n        return []\n    return [sum(values[i:i + window]) / window for i in range(len(values) - window)]""}}"
+"schema_clean_sys","1","1","False",,"True","stop","0.703","78","165","675569000","{""name"":""edit_file"",""arguments"":{""path"":""rows.py"",""old"":""def normalize_rows(headers, rows):\n    return [dict(zip(headers, r)) for r in rows]"", ""new"":""def normalize_rows(headers, rows):\n    clean = [clean_header(h) for h in headers]\n    return [dict(zip(clean, r)) for r in rows]""}}"
+"schema_clean_sys","1","2","False",,"True","stop","0.826","91","165","788221000","{""name"":""edit_file"",""arguments"":{""path"":""rows.py"",""old"":""from header import clean_header\ndef normalize_rows(headers, rows):\n    return [dict(zip(headers, r)) for r in rows]"", ""new"":""from header import clean_header\n\ndef normalize_rows(headers, rows):\n    clean = [clean_header(h) for h in headers]\n    return [dict(zip(clean, r)) for r in rows]""}}"
+"schema_clean_sys","1","3","False",,"True","stop","0.722","78","165","685371000","{""name"":""edit_file"",""arguments"":{""path"":""rows.py"",""old"":""def normalize_rows(headers, rows):\n    return [dict(zip(headers, r)) for r in rows]"", ""new"":""def normalize_rows(headers, rows):\n    clean = [clean_header(h) for h in headers]\n    return [dict(zip(clean, r)) for r in rows]""}}"
+"schema_clean_sys","1","4","False",,"True","stop","0.769","85","165","752679000","{""name"":""edit_file"",""arguments"":{""path"":""rows.py"",""old"":""def normalize_rows(headers, rows):\n    return [dict(zip(headers, r)) for r in rows]"", ""new"":""from header import clean_header\n\ndef normalize_rows(headers, rows):\n    clean = [clean_header(h) for h in headers]\n    return [dict(zip(clean, r)) for r in rows]""}}"
+"schema_clean_sys","1","5","False",,"True","stop","0.845","91","165","808284000","{""name"":""edit_file"",""arguments"":{""path"":""rows.py"",""old"":""from header import clean_header\ndef normalize_rows(headers, rows):\n    return [dict(zip(headers, r)) for r in rows]"", ""new"":""from header import clean_header\n\ndef normalize_rows(headers, rows):\n    clean = [clean_header(h) for h in headers]\n    return [dict(zip(clean, r)) for r in rows]""}}"
+"schema_clean_sys","1","6","False",,"True","stop","0.805","86","165","787105000","{""name"":""edit_file"",""arguments"":{""path"":""rows.py"",""old"":""def normalize_rows(headers, rows):\n    return [dict(zip(headers, r)) for r in rows]\n"",""new"":""from header import clean_header\n\ndef normalize_rows(headers, rows):\n    clean = [clean_header(h) for h in headers]\n    return [dict(zip(clean, r)) for r in rows]""}}"
+"schema_clean_sys","1","7","False",,"True","stop","0.84","91","165","803065000","{""name"":""edit_file"",""arguments"":{""path"":""rows.py"",""old"":""from header import clean_header\ndef normalize_rows(headers, rows):\n    return [dict(zip(headers, r)) for r in rows]"",""new"":""from header import clean_header\n\ndef normalize_rows(headers, rows):\n    clean = [clean_header(h) for h in headers]\n    return [dict(zip(clean, r)) for r in rows]""}}"
+"schema_clean_sys","1","8","False",,"True","stop","0.859","91","165","821588000","{""name"":""edit_file"",""arguments"":{""path"":""rows.py"",""old"":""from header import clean_header\ndef normalize_rows(headers, rows):\n    return [dict(zip(headers, r)) for r in rows]"", ""new"":""from header import clean_header\n\ndef normalize_rows(headers, rows):\n    clean = [clean_header(h) for h in headers]\n    return [dict(zip(clean, r)) for r in rows]""}}"
+"schema_clean_sys","2","1","False",,"True","stop","0.487","53","133","459233000","{""name"":""edit_file"",""arguments"":{""path"":""space_clean.py"",""old"":""def collapse_spaces(text):\n    return text.replace('  ', ' ')"",""new"":""def collapse_spaces(text):\n    return text.replace('  ', ' ').strip()""}}"
+"schema_clean_sys","2","2","False",,"True","stop","0.494","53","133","456820000","{""name"":""edit_file"",""arguments"":{""path"":""space_clean.py"",""old"":""def collapse_spaces(text):\n    return text.replace('  ', ' ')"",""new"":""def collapse_spaces(text):\n    return text.replace('  ', ' ').strip()""}}"
+"schema_clean_sys","2","3","False",,"True","stop","0.493","53","133","455232000","{""name"":""edit_file"",""arguments"":{""path"":""space_clean.py"",""old"":""def collapse_spaces(text):\n    return text.replace('  ', ' ')"",""new"":""def collapse_spaces(text):\n    return text.replace('  ', ' ').strip()""}}"
+"schema_clean_sys","2","4","False",,"True","stop","0.475","53","133","457895000","{""name"":""edit_file"",""arguments"":{""path"":""space_clean.py"",""old"":""def collapse_spaces(text):\n    return text.replace('  ', ' ')"",""new"":""def collapse_spaces(text):\n    return text.replace('  ', ' ').strip()""}}"
+"schema_clean_sys","2","5","False",,"True","stop","0.493","53","133","455468000","{""name"":""edit_file"",""arguments"":{""path"":""space_clean.py"",""old"":""def collapse_spaces(text):\n    return text.replace('  ', ' ')"",""new"":""def collapse_spaces(text):\n    return text.replace('  ', ' ').strip()""}}"
+"schema_clean_sys","2","6","False",,"True","stop","0.475","53","133","458127000","{""name"":""edit_file"",""arguments"":{""path"":""space_clean.py"",""old"":""def collapse_spaces(text):\n    return text.replace('  ', ' ')"",""new"":""def collapse_spaces(text):\n    return text.replace('  ', ' ').strip()""}}"
+"schema_clean_sys","2","7","False",,"True","stop","0.493","53","133","455568000","{""name"":""edit_file"",""arguments"":{""path"":""space_clean.py"",""old"":""def collapse_spaces(text):\n    return text.replace('  ', ' ')"",""new"":""def collapse_spaces(text):\n    return text.replace('  ', ' ').strip()""}}"
+"schema_clean_sys","2","8","False",,"True","stop","0.494","53","133","456457000","{""name"":""edit_file"",""arguments"":{""path"":""space_clean.py"",""old"":""def collapse_spaces(text):\n    return text.replace('  ', ' ')"",""new"":""def collapse_spaces(text):\n    return text.replace('  ', ' ').strip()""}}"
+"schema_clean_sys","3","1","False",,"True","stop","0.436","46","125","393336000","{""name"":""edit_file"",""arguments"":{""path"":""header.py"",""old"":""def clean_header(name):\n    return name.strip().upper()"",""new"":""def clean_header(name):\n    return name.strip().title()""}}"
+"schema_clean_sys","3","2","False",,"True","stop","0.457","51","125","439978000","{""name"":""edit_file"",""arguments"":{""path"":""header.py"",""old"":""def clean_header(name):\n    return name.strip().upper()"",""new"":""def clean_header(name):\n    return name.strip().replace(' ', '_').upper()""}}"
+"schema_clean_sys","3","3","False",,"True","stop","0.414","46","125","397062000","{""name"":""edit_file"",""arguments"":{""path"":""header.py"",""old"":""def clean_header(name):\n    return name.strip().upper()"",""new"":""def clean_header(name):\n    return name.strip().title()""}}"
+"schema_clean_sys","3","4","False",,"True","stop","0.417","46","125","399904000","{""name"":""edit_file"",""arguments"":{""path"":""header.py"",""old"":""def clean_header(name):\n    return name.strip().upper()"",""new"":""def clean_header(name):\n    return name.strip().title()""}}"
+"schema_clean_sys","3","5","False",,"True","stop","0.418","46","125","400967000","{""name"":""edit_file"",""arguments"":{""path"":""header.py"",""old"":""def clean_header(name):\n    return name.strip().upper()"",""new"":""def clean_header(name):\n    return name.strip().title()""}}"
+"schema_clean_sys","3","6","False",,"True","stop","0.439","46","125","401171000","{""name"":""edit_file"",""arguments"":{""path"":""header.py"",""old"":""def clean_header(name):\n    return name.strip().upper()"",""new"":""def clean_header(name):\n    return name.strip().title()""}}"
+"schema_clean_sys","3","7","False",,"True","stop","0.417","46","125","399867000","{""name"":""edit_file"",""arguments"":{""path"":""header.py"",""old"":""def clean_header(name):\n    return name.strip().upper()"",""new"":""def clean_header(name):\n    return name.strip().title()""}}"
+"schema_clean_sys","3","8","False",,"True","stop","0.42","46","125","402693000","{""name"":""edit_file"",""arguments"":{""path"":""header.py"",""old"":""def clean_header(name):\n    return name.strip().upper()"",""new"":""def clean_header(name):\n    return name.strip().title()""}}"

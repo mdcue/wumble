@@ -1,0 +1,140 @@
+{
+  "control": "wumble-4k:v3-sft",
+  "models": [
+    "wumble-4k:v3-sft",
+    "wumble-4k:v3-sft-dpo"
+  ],
+  "seeds": [
+    1,
+    2,
+    3
+  ],
+  "metrics": {
+    "wumble-4k:v3-sft": {
+      "episodes": 96,
+      "pass_count": 82,
+      "pass_rate": 0.8542,
+      "clean_pass_count": 81,
+      "clean_pass_rate": 0.8438,
+      "invalid_tool_rate": 0.0022,
+      "avg_turns": 4.76,
+      "avg_wall_s": 4.02,
+      "median_wall_s": 4.03,
+      "avg_tok_s": 101.1,
+      "noop_turns": 0,
+      "length_truncated_turns": 1,
+      "stop_reasons": {
+        "finish_passed": 78,
+        "finish_failed": 8,
+        "final_verify_passed": 1,
+        "audit_budget_exhausted": 7,
+        "final_verify_failed": 2
+      },
+      "log_file": "D:\\wumble\\benchmarks\\holdout\\DEV_EVAL_DO_NOT_TRAIN_wumble-4k_v3-sft_bd8bad6_20261227_173529.jsonl"
+    },
+    "wumble-4k:v3-sft-dpo": {
+      "episodes": 96,
+      "pass_count": 80,
+      "pass_rate": 0.8333,
+      "clean_pass_count": 80,
+      "clean_pass_rate": 0.8333,
+      "invalid_tool_rate": 0.0,
+      "avg_turns": 4.92,
+      "avg_wall_s": 4.22,
+      "median_wall_s": 4.16,
+      "avg_tok_s": 99.7,
+      "noop_turns": 0,
+      "length_truncated_turns": 0,
+      "stop_reasons": {
+        "finish_passed": 74,
+        "finish_failed": 9,
+        "audit_budget_exhausted": 10,
+        "final_verify_passed": 1,
+        "final_verify_failed": 2
+      },
+      "log_file": "D:\\wumble\\benchmarks\\holdout\\DEV_EVAL_DO_NOT_TRAIN_wumble-4k_v3-sft-dpo_bd8bad6_20261227_173529.jsonl"
+    }
+  },
+  "per_task_pass_counts": {
+    "wumble-4k:v3-sft": {
+      "task_dev_01_clamp_to_range": 3,
+      "task_dev_02_mean_or_zero": 3,
+      "task_dev_03_is_valid_port": 3,
+      "task_dev_04_median_value": 0,
+      "task_dev_05_run_length_encode": 3,
+      "task_dev_06_alnum_palindrome": 1,
+      "task_dev_07_invert_multimap": 3,
+      "task_dev_08_flatten_one": 3,
+      "task_dev_09_rotate_left": 3,
+      "task_dev_10_common_sorted": 3,
+      "task_dev_11_count_by_parity": 2,
+      "task_dev_12_strip_prefix_once": 3,
+      "task_dev_13_word_frequency": 3,
+      "task_dev_14_digit_sum_abs": 3,
+      "task_dev_15_is_perfect_square": 3,
+      "task_dev_16_clamp_list": 3,
+      "task_dev_17_last_non_none": 3,
+      "task_dev_18_slice_before": 1,
+      "task_dev_19_lcm_pair": 3,
+      "task_dev_20_format_bytes": 3,
+      "task_dev_21_product_nonzero": 3,
+      "task_dev_22_count_overlapping": 3,
+      "task_dev_23_zip_skip_none": 3,
+      "task_dev_24_is_strictly_increasing": 3,
+      "task_dev_25_region_totals": 3,
+      "task_dev_26_metric_area": 3,
+      "task_dev_27_status_counts": 3,
+      "task_dev_28_signup_rules": 3,
+      "task_dev_29_snake_to_camel": 0,
+      "task_dev_30_second_index_of": 3,
+      "task_dev_31_min_non_negative": 0,
+      "task_dev_32_percent_change": 3
+    },
+    "wumble-4k:v3-sft-dpo": {
+      "task_dev_01_clamp_to_range": 3,
+      "task_dev_02_mean_or_zero": 3,
+      "task_dev_03_is_valid_port": 3,
+      "task_dev_04_median_value": 0,
+      "task_dev_05_run_length_encode": 3,
+      "task_dev_06_alnum_palindrome": 1,
+      "task_dev_07_invert_multimap": 3,
+      "task_dev_08_flatten_one": 3,
+      "task_dev_09_rotate_left": 3,
+      "task_dev_10_common_sorted": 3,
+      "task_dev_11_count_by_parity": 1,
+      "task_dev_12_strip_prefix_once": 3,
+      "task_dev_13_word_frequency": 3,
+      "task_dev_14_digit_sum_abs": 3,
+      "task_dev_15_is_perfect_square": 3,
+      "task_dev_16_clamp_list": 3,
+      "task_dev_17_last_non_none": 2,
+      "task_dev_18_slice_before": 1,
+      "task_dev_19_lcm_pair": 3,
+      "task_dev_20_format_bytes": 3,
+      "task_dev_21_product_nonzero": 3,
+      "task_dev_22_count_overlapping": 3,
+      "task_dev_23_zip_skip_none": 3,
+      "task_dev_24_is_strictly_increasing": 3,
+      "task_dev_25_region_totals": 3,
+      "task_dev_26_metric_area": 3,
+      "task_dev_27_status_counts": 3,
+      "task_dev_28_signup_rules": 3,
+      "task_dev_29_snake_to_camel": 2,
+      "task_dev_30_second_index_of": 1,
+      "task_dev_31_min_non_negative": 0,
+      "task_dev_32_percent_change": 3
+    }
+  },
+  "reference_qwen7b_baseline": {
+    "pass": "89/96 (0.927)",
+    "avg_turns": 5.09,
+    "avg_wall_s": 16.41,
+    "tok_s": 19.9
+  },
+  "reference_prev_v2_baseline": {
+    "pass": "75/96 (0.781)",
+    "avg_turns": 4.6,
+    "avg_wall_s": 4.81,
+    "tok_s": 104.9
+  }
+}
